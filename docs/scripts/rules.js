@@ -154,11 +154,11 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       stalePieces: 0,
       columns: { I: [], SZ: [], JL: [] },
       sz: [],
-      attack: { base: 0, raw: 0, cancel: 0, send: 0, out: 0 },
       weight: 3,
       grace: 0,
       hitAt: 0,
       windup: [],
+      windupCues: [],
       windupUntil: 0,
       garbage: [],
       groupId: 0,
@@ -273,7 +273,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       if (s.negativeJumps >= 10) s.wow = true;
     }
     s.lastFrame = { before, xp, loss, afterDrain, t, release, v, height };
-    if (change || jump || s.log.at(-1)?.frame === s.frame) {
+    if (jump) {
       log(s, change || 'booster', [
         ['drain', xp, '− ' + loss, afterDrain],
         ['xp', afterDrain, change === 'promote' ? '− 4L' : change === 'demote' ? '+ 4(L−1)' : '→', s.xp],
@@ -432,7 +432,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     let total = 0;
     for (const hit of hits) {
       const h = s.height,
-        a = Math.max(Math.min(3500, hit.height), Math.min(2000, h - 1000));
+        a = hit.height == null ? h : Math.max(Math.min(3500, hit.height), Math.min(2000, h - 1000));
       const factor = h > a ? 1 + (0.004 * (h - a) ** 2) / (h + a) : 1;
       const base = hit.amount * factor * (s.allyDown ? 1.5 : 1);
       const amount = Math.max(base, Math.min(cap, base + penalty));
@@ -460,6 +460,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         s.windup.push({ amount: n, at: start + 60 + 30 * i, wait });
         left -= n;
       }
+      // Keep the visual cue after the last segment enters the garbage queue.
+      s.windupCues.push({ start, segments: parts.length });
       s.windupUntil = start + 120 + 30 * parts.length;
       steps.push(['windup', total, '≤ ' + budget, parts.join(' + ')]);
     } else if (total > 0) addRed(s, total, wait);
@@ -674,7 +676,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       ['surge', old.surge, '− ' + release, s.surge],
       ['raw', base, '(+ ' + extra + ') × ' + combo + ' ≈', raw]
     );
-    s.attack = { base, raw: 0, cancel: 0, send: 0, out: 0 };
+    let totalSent = 0;
     s.allyOut = 0;
     for (let i = 0; i <= (mirror ? 1 : 0); i++) {
       if (i) steps.push(['ally', '2P', '→', n]);
@@ -697,10 +699,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       const cancel = capacity - remaining;
       const send = Math.max(0, power - cancel);
       const out = duo ? round(s, send / 2) : send;
-      s.attack.raw += power;
-      s.attack.cancel += cancel;
-      s.attack.send += send;
-      s.attack.out += out;
+      totalSent += send;
       steps.push(
         ['cancel', red(s) + cancel, '− ' + cancel, red(s)],
         ['send', power, '− ' + cancel, send],
@@ -730,10 +729,10 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       if (!ras || kind) fight(3);
     }
     allSpin(s, { ...fact, kind }, steps);
-    if (s.sim.autoKO && s.attack.send > 0) {
+    if (s.sim.autoKO && totalSent > 0) {
       const charge = s.koCharge;
-      s.koCharge += s.attack.send;
-      steps.push(['koCharge', charge, '+ ' + s.attack.send, s.koCharge]);
+      s.koCharge += totalSent;
+      steps.push(['koCharge', charge, '+ ' + totalSent, s.koCharge]);
     }
     steps.push(['streak', old.streak, '→', s.streak]);
     log(s, name, steps, source);
@@ -882,6 +881,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
   }
 
   function stepQP2Frame(s) {
+    const cue = s.windupCues[0];
+    if (cue && s.frame >= cue.start + 120 + 30 * cue.segments) s.windupCues.shift();
     while (s.windup.length && s.windup[0].at <= s.frame) {
       const part = s.windup.shift(),
         old = red(s);
@@ -949,7 +950,6 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         break;
       case 'xp':
         s.xp += e.amount;
-        log(s, 'xp', [['xp', s.xp - e.amount, '+ ' + e.amount, s.xp]], 'quick');
         break;
       case 'addB2b': {
         if (has(s, 'rdh')) break;

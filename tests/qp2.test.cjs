@@ -21,6 +21,21 @@ const hit = (s, amount, height = 0) => act(s, 'hit', { amount, height });
 const frame = (s) => advance(s, 10 - (s.tick % 10));
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-8, x + ' ≠ ' + y);
 
+// Check the actual burst calculations, including Surge and PC, in the event log.
+function lastAttack(s) {
+  const { steps } = s.log.findLast(e => e.steps.some(([key]) => key === 'base'));
+  const result = { raw: 0, cancel: 0, send: 0 };
+  for (const [key, before, , after] of steps) {
+    if (key === 'base') result.base = after;
+    if (key === 'cancel') result.cancel += before - after;
+    if (key === 'send') {
+      result.raw += before;
+      result.send += after;
+    }
+  }
+  return result;
+}
+
 function prepareClear(s) {
   s.board = C.board();
   s.board[0] = C.row('G');
@@ -163,7 +178,7 @@ test('B2B shortcut charges without stepping or granting XP, Single releases Surg
   a.step();
   assert.equal(a.s.b2b, -1);
   assert.equal(a.s.surge, 0);
-  assert.equal(a.s.attack.send, 10);
+  assert.equal(lastAttack(a.s).send, 10);
   const end = structuredClone(a.s);
   a.replayFrom('start');
   a.step();
@@ -542,6 +557,20 @@ test('9 → 10 → 11 → 20 → 600 → 36000 integer ticks, no dropped edges',
   advance(s, 34600);
   assert.deepEqual([s.tick, s.frame], [36000, 3600]);
 });
+test('booster log only records integer rank changes, not XP or unrelated events', () => {
+  const a = new Session(R);
+  const entries = s => s.log.filter(e => ['xp', 'booster', 'promote', 'demote'].includes(e.name));
+  a.xp(1);
+  act(a.s, 'single');
+  frame(a.s);
+  assert.deepEqual(entries(a.s), []);
+  a.xp(100);
+  assert.equal(entries(a.s).length, 1);
+  assert.ok(entries(a.s)[0].steps.some(([key]) => key === 'xp'));
+  const s = create({ rank: 2, xp: 0 });
+  frame(s);
+  assert.deepEqual(entries(s).map(e => e.name), ['demote']);
+});
 test('raw XP, exact step, single promotion, protection expiration and fatigue reset', () => {
   const a = new Session(R),
     s = a.s;
@@ -592,7 +621,7 @@ test('a negative-rank send releases negative altitude separately from natural de
   a.command({ action: 'quad' });
   a.step();
   const { s } = a;
-  assert.equal(s.attack.send, 4);
+  assert.equal(lastAttack(s).send, 4);
   assert.equal(s.lastFrame.release, -0.4);
   near(s.bonus, -3.6);
   near(s.height, -0.4 + s.lastFrame.v / 60);
@@ -764,7 +793,7 @@ test('shortcut and board quad settle identically, shortcut leaves the board and 
   frame(b);
   for (const key of ['attack', 'rank', 'xp', 'bonus', 'b2b', 'combo', 'streak', 'height', 'columns'])
     assert.deepEqual(a[key], b[key], key);
-  assert.equal(b.attack.raw, 4);
+  assert.equal(lastAttack(b).raw, 4);
   assert.ok(b.xp > 2);
   for (const key of ['board', 'next', 'hold', 'piece']) assert.deepEqual(b[key], before[key]);
   assert.equal(b.pieces, 0);
@@ -812,7 +841,7 @@ test('windup queues two waves, red segments and grace appear at 60+30i', () => {
   act(s, 'quad');
   frame(s);
   assert.equal(R.red(s), 0);
-  assert.equal(s.attack.cancel, 4);
+  assert.equal(lastAttack(s).cancel, 4);
   assert.equal(s.streak, 4);
 });
 test('the opponent banks weighted RPM each frame, including changes in the middle of a wave', () => {
@@ -912,15 +941,15 @@ test('KO charge uses sent attack after cancellation, without counting the ally o
   act(s, 'quad');
   act(s, 'kill');
   frame(s);
-  assert.equal(s.attack.send, 2);
+  assert.equal(lastAttack(s).send, 2);
   assert.equal(s.koCharge, 2);
   assert.equal(s.koCount, 0);
   const real = create({ current: 'I', sim: { autoKO: true } });
   real.board[0] = [...'GGG....GGG'].map((c) => (c === '.' ? '' : c));
   key(real, 'hard');
   frame(real);
-  assert.ok(real.attack.send > 0);
-  assert.equal(real.koCharge, real.attack.send);
+  assert.ok(lastAttack(real).send > 0);
+  assert.equal(real.koCharge, lastAttack(real).send);
 });
 
 test('KO scheduling uses strict >26 and a squared random delay for every threshold crossed', () => {
@@ -1058,7 +1087,7 @@ test('ordinary and reversed modifier behavior', () => {
   act(s, 'quad');
   frame(s);
   assert.equal(s.hold, '');
-  assert.equal(s.attack.cancel, 8);
+  assert.equal(lastAttack(s).cancel, 8);
   assert.equal(R.parameters(s).favor, 5);
   assert.ok(R.parameters(s).g >= 0.5);
   act(s, 'quad');
@@ -1074,7 +1103,7 @@ test('ordinary and reversed modifier behavior', () => {
   const r = create({ mods: ['rnh'] });
   act(r, 'tsd');
   frame(r);
-  assert.equal(r.attack.base, 1);
+  assert.equal(lastAttack(r).base, 1);
   const duo = create({ mods: ['r2p'], rank: 4, xp: 30 });
   frame(duo);
   assert.ok(duo.rank < 5);
@@ -1240,7 +1269,7 @@ test('rAS rows cancelled during rise do not consume the opening guarantee', () =
   frame(s);
   act(s, 'tsd');
   frame(s);
-  const cancelled = s.attack.cancel;
+  const cancelled = lastAttack(s).cancel;
   assert.ok(cancelled > 0);
   advance(s, 500);
   assert.equal(s.distinctRowsLeft, cancelled);
@@ -1261,7 +1290,7 @@ test('garbage can still be cancelled while rising, EX inserts instantly', () => 
       assert.equal(s.rising.length, 4);
       act(s, 'quad');
       frame(s);
-      assert.equal(s.attack.cancel, 4);
+      assert.equal(lastAttack(s).cancel, 4);
       assert.equal(s.rising.length, 0);
     }
   }
@@ -1295,7 +1324,7 @@ test('rAS suppresses XP above 800 m, rDH needs garbage, rEX pressure is continuo
   const b = create({ mods: ['rdh'] });
   act(b, 'quad');
   frame(b);
-  assert.equal(b.attack.raw, 0);
+  assert.equal(lastAttack(b).raw, 0);
   const c = create({ mods: ['rex'] });
   c.tick = 36000;
   c.frame = 3600;

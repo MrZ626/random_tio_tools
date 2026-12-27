@@ -40,7 +40,8 @@
         else this.applyExpert();
       }
       applyExpert() {
-        for (const n of expertTracks[this.current]) this.song.channels[n - 1].muted = !(getMusicState()?.expert ?? getExpert());
+        const expert = this.current === 'Home' ? getExpert() : getMusicState()?.expert;
+        for (const n of expertTracks[this.current]) this.song.channels[n - 1].muted = !expert;
       }
       startSong() {
         this.resetEffects();
@@ -59,7 +60,8 @@
         } else if (this.current === 'F1') {
           // Six four-beat pickups occupy the first three eight-beat bars.
           this.playhead = Math.floor(Math.random() * 6) / 2;
-          this.introSamples = Math.ceil(this.getSamplesPerBar() / 2);
+          // null = pending; play() hasn't necessarily opened the audio device yet.
+          this.introSamples = null;
         } else if (this.current === 'HYPER') {
           // The first half-block is one second of silence.
           this.playhead = 0.5;
@@ -68,6 +70,7 @@
       }
       // Each BeepBox block contains two musical bars. Switch at the next half-block boundary.
       synthesize(left, right, count, playing) {
+        if (playing && this.introSamples === null) this.introSamples = Math.ceil(this.getSamplesPerBar() / 2);
         if (playing && (this.introSamples || this.target !== this.current)) {
           const split = this.introSamples || Math.ceil((0.5 - this.playhead % 0.5) * this.getSamplesPerBar());
           if (split <= count) {
