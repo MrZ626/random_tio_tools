@@ -12,11 +12,15 @@ globalThis.createQP2Lab = ({
   boostFillPolygon,
   createTowerView,
   syncMusic,
+  setReversedTheme,
+  chargeDelay,
 }) => {
   const R = QP2Rules(floors, hyperEntryRank),
     C = QPControls;
   const session = new QP2Session.Session(R);
   const codes = ['ex', 'nh', 'ms', 'gv', 'vl', 'dh', 'in', 'as', '2p'];
+  const iconOrder = ['ex', '2p', 'dh', 'vl', 'gv', 'nh', 'ms', 'in', 'as'];
+  const iconPriority = key => iconOrder.indexOf(key.replace(/^r/, ''));
   const colors = {
     I: '#59dcea',
     5: '#40edcf',
@@ -31,7 +35,8 @@ globalThis.createQP2Lab = ({
   };
   const names = {
     new: '新实验|New run',
-    reset: '重置|Reset',
+    reset: '结束游戏|End game',
+    restart: '重开|Restart',
     play: '开始|Start',
     run: '运行中|Running',
     pause: '暂停|Pause',
@@ -43,7 +48,7 @@ globalThis.createQP2Lab = ({
     tick: '子帧|Tick',
     step: '下一帧|Step',
     research: '研究模式|Research mode',
-    zeroGravity: '0 重力|Zero gravity',
+    researchMode: '研究模式|Research mode',
     simulation: '模拟设置|Simulation',
     battle: '模拟对战|Simulate battle',
     rpm: '平均 RPM|Base RPM',
@@ -147,8 +152,7 @@ globalThis.createQP2Lab = ({
     lockedUntil: '保护截止帧|Protected until',
     limit: '日志上限|Log limit',
     precision: '小数位|Decimals',
-    previews: '等大预览数量|Full-size previews',
-    ghost: '影子|Ghost',
+    ghost: '彩色影子|Colored ghost',
     addB2b: '长按增加 B2B|Hold to increase B2B',
     release: '释放|Release',
     on: '开|On',
@@ -196,7 +200,7 @@ globalThis.createQP2Lab = ({
     raf,
     dialog,
     charging,
-    reverse = false,
+    modPress = null,
     painting = false,
     brush = 'G',
     musicKey = '';
@@ -219,16 +223,9 @@ globalThis.createQP2Lab = ({
   };
   const confirmChange = () =>
     !session.dirty || confirm(t('Replace the unsaved experiment?', '替换尚未保存的实验？'));
+  const reverseHoldMs = 600;
   function markup() {
-    return `<div class="lab-bar">
-      <div class="lab-time"><strong id="lab-status" role="status"></strong>${out('clock')}<span>${L('frame')} ${out('frame')}</span></div>
-      <div class="lab-transport">
-        ${btn('play', '▶ ' + L('play'), 'primary')}${btn('tick', '+0.1f')}${btn('step', '+1f')}${btn('second', '+1s')}
-        <select id="lab-speed" aria-label="${t('Playback speed', '播放速度')}">${steps.map((v) => `<option value="${v}" ${session.speed === v ? 'selected' : ''}>${v}×</option>`).join('')}</select>
-      </div>
-      <div class="lab-tools">${btn('new', '＋ ' + L('new'))}${btn('reset', L('reset'))}${btn('settings', '⚙ ' + L('config'))}</div>
-    </div>
-    <p id="lab-notice" role="status"></p>
+    return `<p id="lab-notice" role="status"></p>
     <div class="lab-layout">
       <div class="lab-readings">
         <div class="lab-box lab-sim">
@@ -263,23 +260,23 @@ globalThis.createQP2Lab = ({
               <rect x="256" y="228" width="12" height="44" rx="3"/>
             </g>
           </svg>
-          <div class="lab-row lab-floor"><strong id="lab-floor"></strong>
+          <div class="lab-row lab-floor"><div><strong id="lab-floor"></strong><div id="lab-status" role="status"></div></div>
             <span id="lab-blighted" role="status" hidden>BLIGHTED</span>${out('special')}
-            <div id="lab-active-mods" role="img" hidden></div>
           </div>
           <div class="lab-field">
             <div class="lab-rail">
-              <span class="lab-caption">HOLD</span>
-              <div class="lab-hold-slot">
-                <canvas id="lab-hold" width="250" height="130" role="img"></canvas>
-                <span id="lab-hold-state"></span>
+              <div id="lab-hold-area">
+                <span class="lab-caption">HOLD</span>
+                <div class="lab-hold-slot">
+                  <canvas id="lab-hold" width="250" height="130" role="img"></canvas>
+                </div>
               </div>
               <div class="lab-history">
                 <div>${out('lastResult')}</div>
                 <div>${out('combo')} combo</div>
                 <div>B2B x ${out('b2b')}</div>
                 <div class="lab-surge">
-                  <svg viewBox="-256 -256 512 512" aria-hidden="true">
+                  <svg viewBox="-180 -180 360 360" aria-hidden="true">
                     ${[0, 30, 60].map((angle) => `<polygon points="180,0 0,180 -180,0 0,-180" transform="rotate(${angle})"/>`).join('')}
                   </svg>
                   <span class="lab-sr">Surge </span>${out('surge')}
@@ -287,23 +284,24 @@ globalThis.createQP2Lab = ({
               </div>
             </div>
             <div class="lab-well">
+              <div class="lab-time"><span>${L('frame')} ${out('frame')}</span>${out('clock')}</div>
               <div id="lab-danger" role="meter" aria-label="${L('red')}" aria-valuemin="0"></div>
               <div id="lab-grace" role="meter" aria-label="${L('grace')}" aria-valuemin="0" aria-valuemax="18"></div>
-              <div id="lab-streak" role="meter" aria-label="${L('streak')}" aria-valuemin="0" aria-valuemax="60"><i></i><i></i><i></i></div>
               <div id="lab-board" tabindex="0" role="img" aria-describedby="lab-help">
                 <canvas id="lab-blocks" width="500" height="1150" aria-hidden="true"></canvas>
+                <span id="lab-holes" aria-hidden="true" hidden><i></i><i></i></span>
               </div>
               <span id="lab-help" class="lab-sr"></span>
             </div>
             <div class="lab-mods" role="group" aria-label="${L('mods')}">
-              <div class="lab-switch">${btn('normal', t('Upright', '正位'))}${btn('reverse', t('Reversed', '逆位'))}</div>
-              <div id="lab-modgrid"></div>
+              <p id="lab-mod-hint">${t(`Hold for ${reverseHoldMs / 1000} s to reverse a Mod`, `长按 ${reverseHoldMs / 1000} 秒激活对应逆位`)}</p>
+              <div id="lab-modgrid" style="--hold-time:${reverseHoldMs}ms"></div>
               <div class="lab-row"><span id="lab-selected"></span>${btn('clearMods', t('Clear', '清除'), 'plain')}</div>
             </div>
             <div class="lab-rail">
               <span class="lab-caption">NEXT</span>
               <canvas id="lab-next" width="250" height="620" role="img"></canvas>
-              <canvas id="lab-extra" width="250" height="280" role="img"></canvas>
+              <div id="lab-active-mods" role="img" hidden></div>
             </div>
           </div>
           <div class="lab-alt">
@@ -320,6 +318,13 @@ globalThis.createQP2Lab = ({
         </div>
       </div>
       <div class="lab-events">
+        <div class="lab-box lab-tools">
+          <div>${btn('play', '▶ ' + L('play'), 'primary')}
+            <select id="lab-speed" aria-label="${t('Playback speed', '播放速度')}">${steps.map((v) => `<option value="${v}" ${session.speed === v ? 'selected' : ''}>${v}×</option>`).join('')}</select>
+          </div>
+          <div>${btn('tick', '+0.1f')}${btn('step', '+1f')}${btn('second', '+1s')}</div>
+          <div>${btn('new', '＋ ' + L('new'))}${btn('reset', L('reset'))}${btn('settings', '⚙ ' + L('config'))}</div>
+        </div>
         <div class="lab-box lab-quick">
           <div class="lab-row"><strong>${L('quick')}</strong>${out('pending')}</div>
           <div class="lab-grid">${Object.keys(R.eventNames)
@@ -341,7 +346,7 @@ globalThis.createQP2Lab = ({
           <div class="lab-row"><strong>${L('board')}</strong><span>${L('seed')} ${out('seed')}</span></div>
           <div class="lab-row lab-physics"><span>${t('Gravity', '重力')} ${out('g')}</span><span>${L('lock')} ${out('lock')}</span></div>
           ${toggle('research', 'research-hint')}
-          <p id="lab-research-hint">${t('Show more previews and the rotation center. Disable gravity and auto-lock.', '显示拓展 NEXT 和旋转中心，关闭重力和自动锁定。')}</p>
+          <p id="lab-research-hint">${t('Show bag boundaries, extra pieces in green and the rotation center. Allow repeated Hold when available. Gravity stays active, with infinite lock delay.', '显示包分界线、额外块绿边和旋转中心。允许连续暂存（禁用暂存的 Mod 除外），保留重力，锁定延迟无限。')}</p>
           <div class="lab-row lab-actions">${btn('edit', L('edit'))}${btn('paint', L('paint'))}</div>
           <div id="lab-paint" hidden></div>
         </div>
@@ -367,7 +372,7 @@ globalThis.createQP2Lab = ({
     <dialog id="lab-dialog" aria-labelledby="lab-title"></dialog>`;
   }
   function drawBlock(ctx, x, y, size, cell, ghost = false) {
-    const color = colors[cell] || '#f9b35d';
+    const color = ghost && !session.preferences.ghost ? '#aaaaaa' : colors[cell] || '#f9b35d';
     ctx.fillStyle = ghost ? color + '22' : color;
     ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
     if (ghost) {
@@ -389,17 +394,35 @@ globalThis.createQP2Lab = ({
   }
   // A regular preview canvas is five cells across, exactly half the well.
   // Cache its piece list so normal playback need not repaint unchanged previews.
-  function preview(canvas, list, label, small = false) {
-    const key = list.join('');
+  function outlineExtra(ctx, cells) {
+    ctx.save();
+    ctx.strokeStyle = '#56ff75';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'square';
+    ctx.beginPath();
+    for (const [x, y] of cells) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (cells.some(([u, v]) => u === x + dx * 50 && v === y + dy * 50)) continue;
+        const a = x + 25 + dx * 22.5, b = y + 25 + dy * 22.5;
+        ctx.moveTo(a - dy * 25, b - dx * 25);
+        ctx.lineTo(a + dy * 25, b + dx * 25);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  function preview(canvas, list, label, bagEnds = [], extras = []) {
+    const key = [list.join(''), bagEnds.join(','), extras.join(',')].join(':');
     if (canvas.dataset.pieces === key) return;
     canvas.dataset.pieces = key;
     canvas.setAttribute('aria-label', label + ' · ' + (list.filter(Boolean).join(' ') || t('Empty', '空')));
-    const pitch = small ? 56 : 124;
-    const w = small ? 23 : 50;
+    const pitch = 130;
+    const padding = 8;
     canvas.hidden = list.length === 0;
-    canvas.height = pitch * list.length;
+    canvas.height = pitch * list.length + 2 * padding;
     if (canvas.hidden) return;
     const ctx = canvas.getContext('2d');
+    let previousBottom;
     list.forEach((type, i) => {
       if (!type) return;
       const pts = C.cells({ type, rot: 0, x: 0, y: 0 });
@@ -407,9 +430,26 @@ globalThis.createQP2Lab = ({
         ys = pts.map(([, y]) => y);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
       const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      for (const [x, y] of pts)
-        drawBlock(ctx, 125 + (x - cx - 0.5) * w, (i + 0.5) * pitch + (cy - y - 0.5) * w, w, type);
+      const w = 50;
+      const cells = pts.map(([x, y]) => {
+        const px = canvas.width / 2 + (x - cx - 0.5) * w;
+        const py = padding + (i + 0.5) * pitch + (cy - y - 0.5) * w;
+        drawBlock(ctx, px, py, w, type);
+        return [px, py];
+      });
+      if (extras.includes(i + 1)) outlineExtra(ctx, cells);
+      // Center the separator in the visible gap, including one-row I and I5 pieces.
+      if (i && bagEnds.includes(i)) {
+        const top = Math.min(...cells.map(([, y]) => y));
+        ctx.fillStyle = '#999';
+        ctx.fillRect(10, (previousBottom + top) / 2 - 2, canvas.width - 20, 4);
+      }
+      previousBottom = Math.max(...cells.map(([, y]) => y)) + w;
     });
+    if (bagEnds.includes(list.length)) {
+      ctx.fillStyle = '#999';
+      ctx.fillRect(10, canvas.height - 4, canvas.width - 20, 4);
+    }
   }
   function lastResult(result) {
     if (!result) return '';
@@ -426,6 +466,12 @@ globalThis.createQP2Lab = ({
     if (s.surge <= 0) return;
     const badge = reading.surge.parentElement;
     const n = s.surge;
+    // The rail is five cells wide. Grow from 1.2 to 4 cells over Surge 1–26.
+    const diameter = 24 + 56 * Math.min(1, (n - 1) / 25);
+    badge.style.setProperty('--surge-size', diameter + '%');
+    // A monospace digit is about 0.6em wide. Fit the whole number, not each digit.
+    const fontScale = n < 10 ? 0.6 : 1;
+    badge.style.setProperty('--surge-font', diameter * fontScale / String(n).length + 'cqw');
     const reversed = s.mods.includes('ras');
     // Full-saturation HSV at value 1 is HSL at lightness 0.5.
     const hue = reversed
@@ -435,51 +481,41 @@ globalThis.createQP2Lab = ({
     const alpha = reversed ? 0.16 : n < 8 ? 0.26 : 1;
     badge.style.setProperty('--surge-color', `hsl(${hue}turn 100% ${lightness * 100}%)`);
     badge.style.setProperty('--surge-alpha', alpha * 0.62);
+    badge.dataset.fill = n >= 8 ? 'solid' : 'light';
     badge.style.setProperty('--surge-angle', (s.tick / 600) * 2.6 + 'rad');
   }
   function drawMeters(s) {
     const bar = el('danger');
     const red = R.red(s);
-    const groups = R.redSegments(s);
-    const signature = [s.rows, ...groups].join(',');
+    const packets = R.redPackets(s);
+    const signature = [s.rows, ...packets.map(p => p.amount + ':' + p.phase)].join(',');
     if (bar.dataset.groups !== signature) {
       bar.dataset.groups = signature;
       let left = s.rows;
       const parts = [];
-      for (const n of groups) {
+      for (const { amount: n, phase } of packets) {
         const rows = Math.min(left, n);
-        parts.push(`<i style="height:${(100 * rows) / s.rows}%"></i>`);
+        parts.push(`<i class="${phase}" style="height:${(100 * rows) / s.rows}%"><span>${n >= 3 ? n : ''}</span></i>`);
         left -= rows;
         if (!left) break;
       }
       bar.innerHTML = parts.join('');
       bar.style.height = s.rows * 5 + '%';
-      bar.style.setProperty('--row-height', 100 / s.rows + '%');
       bar.setAttribute('aria-valuemax', s.rows);
       bar.setAttribute('aria-valuenow', Math.min(red, s.rows));
       const desc =
         t(red + ' pending lines', '待上涨 ' + red + ' 行') +
-        (groups.length > 1 ? ' · ' + groups.join(' + ') : '');
+        (packets.length > 1 ? ' · ' + packets.map(p => p.amount).join(' + ') : '');
       bar.setAttribute('aria-valuetext', desc);
       bar.title = desc;
     }
-    const grace = el('grace'),
-      streak = el('streak');
-    const fill = (node, count) => node.style.setProperty('--fill', count * 5 + '%');
-    fill(grace, s.grace);
-    for (const [i, node] of [...streak.children].entries()) {
-      const count = Math.max(0, Math.min(20, s.streak - i * 20));
-      node.hidden = i > 0 && !count;
-      fill(node, count);
-    }
-    for (const [key, node, limit] of [
-      ['grace', grace, 18],
-      ['streak', streak, 60],
-    ]) {
-      node.setAttribute('aria-valuenow', Math.min(limit, s[key]));
-      node.setAttribute('aria-valuetext', s[key]);
-      node.title = L(key) + ' · ' + s[key];
-    }
+    const grace = el('grace');
+    const value = Math.max(0, Math.min(18, s.grace));
+    grace.style.height = bar.style.height;
+    grace.style.setProperty('--fill', (100 * value) / 18 + '%');
+    grace.setAttribute('aria-valuenow', value);
+    grace.setAttribute('aria-valuetext', s.grace);
+    grace.title = L('grace') + ' · ' + s.grace;
   }
   function redSummary(s) {
     const parts = [];
@@ -501,15 +537,13 @@ globalThis.createQP2Lab = ({
     const field = el('board'),
       canvas = el('blocks'),
       ctx = canvas.getContext('2d');
-    // The transparent part of the canvas extends above the playable field.
-    // Reserve room for a vertical I5 and grow further for kicks or high stacks.
+    // Clip above the fixed spawn area without truncating the simulation board.
     const active = s.piece ? C.cells(s.piece) : [];
     const stack = s.board.findLastIndex((row) => row.some(Boolean)) + 1;
-    const top = Math.max(s.rows + 3, stack, ...active.map(([, y]) => y + 1));
-    const offset = (top - s.rows) * 50;
-    if (canvas.height !== top * 50) canvas.height = top * 50;
+    const offset = 3 * 50;
+    if (canvas.height !== s.rows * 50 + offset) canvas.height = s.rows * 50 + offset;
     field.style.aspectRatio = '10 / ' + s.rows;
-    field.parentElement.style.marginTop = Math.max(0, top - 20) * 10 + '%';
+    field.parentElement.style.setProperty('--board-height', s.rows * 5 + '%');
     ctx.setTransform(1, 0, 0, 1, 0, offset);
     ctx.clearRect(0, -offset, 500, canvas.height);
     ctx.fillStyle = '#fff1';
@@ -530,26 +564,50 @@ globalThis.createQP2Lab = ({
       });
     }
     ctx.globalAlpha = 1;
+    const next = C.previewNext(s, 5);
     if (s.piece) {
       const piece = (cells, ghost) =>
         cells.forEach(([x, y]) => drawBlock(ctx, x * 50, (s.rows - y - 1) * 50, 50, s.piece.type, ghost));
-      if (session.preferences.ghost && !s.mods.includes('rnh')) piece(C.cells(C.landing(s)), true);
+      if (!s.mods.includes('rnh')) piece(C.cells(C.landing(s)), true);
       piece(active, false);
-      if (s.zeroGravity) {
+      if (s.researchMode) {
+        if (s.piece.extra || s.piece.type === '5')
+          outlineExtra(ctx, active.map(([x, y]) => [x * 50, (s.rows - y - 1) * 50]));
         const [cx, cy] = C.pivot(s.piece);
         ctx.fillStyle = '#fff';
-        ctx.fillRect(cx * 50 - 2.5, (s.rows - cy) * 50 - 2.5, 5, 5);
+        ctx.fillRect(cx * 50 - 7.5, (s.rows - cy) * 50 - 7.5, 15, 15);
       }
     }
+    if (next.length && R.inDanger(s, stack)) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 55, 55, .72)';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const [x, y] of C.cells(C.spawnPiece(next[0], s.rows))) {
+        const cx = x * 50 + 25, cy = (s.rows - y) * 50 - 25;
+        for (const d of [-13, 13]) {
+          ctx.moveTo(cx - 13, cy - d);
+          ctx.lineTo(cx + 13, cy + d);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    const holes = el('holes');
+    holes.hidden = !s.ahead.length;
+    s.ahead.forEach((col, i) => { holes.children[i].style.left = (col + 0.5) * 10 + '%'; });
     const noHold = R.mod(s, 'nh');
-    preview(el('hold'), [noHold ? '' : s.hold], L('hold'));
-    el('hold').classList.toggle('used', s.held);
-    set(el('hold-state'), noHold ? t('Off', '禁用') : s.hold ? '' : '—');
-    const count = session.preferences.previews;
-    const extra = s.zeroGravity ? (count === 6 ? 3 : 5) : 0;
-    const next = C.previewNext(s, count ? count + extra : 0);
-    preview(el('next'), next.slice(0, count), L('next'));
-    preview(el('extra'), next.slice(count), t('Further pieces', '后续预览'), true);
+    el('hold-area').hidden = noHold;
+    if (!noHold) {
+      const holdExtra = s.researchMode && (s.holdExtra || s.hold === '5');
+      preview(el('hold'), [s.hold], L('hold'), [], holdExtra ? [1] : []);
+      el('hold').classList.toggle('used', s.held && !s.researchMode);
+    }
+    const ends = s.researchMode && !s.mods.includes('rnh') ? s.bagEnds : [];
+    const extras = s.researchMode ? next.flatMap((type, i) =>
+      type === '5' || s.extraNext.includes(i + 1) ? [i + 1] : []) : [];
+    preview(el('next'), next, L('next'), ends, extras);
     drawHistory(s);
     drawMeters(s);
     const piece = s.piece;
@@ -575,24 +633,31 @@ globalThis.createQP2Lab = ({
 
   function renderMods() {
     const s = session.s;
-    control('normal').setAttribute('aria-pressed', !reverse);
-    control('reverse').setAttribute('aria-pressed', reverse);
+    cancelModPress();
     el('modgrid').innerHTML = codes
       .map((code) => {
-        const key = (reverse ? 'r' : '') + code,
+        const key = s.mods.includes('r' + code) ? 'r' + code : code,
           name = modName(key);
-        return `<button type="button" data-mod="${key}" aria-pressed="${s.mods.includes(key)}" aria-label="${modLabel(key)} · ${escape(name)}">${modIcon(key)}${modLabel(key)}</button>`;
+        return `<button type="button" data-mod="${key}" aria-describedby="lab-mod-hint" aria-pressed="${s.mods.includes(key)}" aria-label="${modLabel(key)} · ${escape(name)}">${modIcon(key)}${modLabel(key)}</button>`;
       })
       .join('');
     set(el('selected'), modList(s));
     const icons = el('active-mods');
-    icons.innerHTML = s.mods.map(modIcon).join('');
-    icons.setAttribute('aria-label', modList(s));
-    icons.title = s.mods.map(modName).join(' · ');
+    const ordered = [...s.mods].sort((a, b) => iconPriority(a) - iconPriority(b));
+    icons.innerHTML = ordered.map(modIcon).join('');
+    icons.style.setProperty('--columns', Math.ceil(ordered.length / 2) + 1);
+    Array.from(icons.children).forEach((icon, i) => {
+      const x = Math.floor(i / 2);
+      const y = (i % 2) * 2 + x % 2;
+      icon.style.gridArea = `${y + 1} / ${x + 1} / span 2 / span 2`;
+    });
+    icons.setAttribute('aria-label', ordered.map(modLabel).join(' · '));
+    icons.title = ordered.map(modName).join(' · ');
     updateModLock();
   }
   function updateModLock() {
     const locked = !session.canChangeMods;
+    if (locked) cancelModPress();
     for (const b of panel.querySelectorAll('.lab-mods button')) b.disabled = locked;
   }
   function renderKeyHelp() {
@@ -716,6 +781,7 @@ globalThis.createQP2Lab = ({
       l = Math.floor(s.rank);
     const floor = floors[f - 1],
       ally = R.mod(s, '2p');
+    setReversedTheme(s.mods.some((m) => m.startsWith('r')));
     const state = s.dead
       ? 'dead'
       : replay && running
@@ -736,10 +802,10 @@ globalThis.createQP2Lab = ({
     const modsLocked = !session.canChangeMods;
     $('.lab-mods').hidden = modsLocked || painting;
     el('active-mods').hidden = !modsLocked || !s.mods.length;
-    if (control('normal').disabled !== modsLocked) updateModLock();
+    if (control('clearMods').disabled !== modsLocked) updateModLock();
     for (const key of ['research', 'battle', 'autoKO']) {
       control(key).disabled = blocked;
-      control(key).setAttribute('aria-checked', String(key === 'research' ? s.zeroGravity : s.sim[key]));
+      control(key).setAttribute('aria-checked', String(key === 'research' ? s.researchMode : s.sim[key]));
     }
     for (const input of panel.querySelectorAll('.lab-sim input')) {
       input.disabled = blocked;
@@ -797,15 +863,11 @@ globalThis.createQP2Lab = ({
       surge: s.surge,
       ...s.attack,
       g: fmt(p.g, 4) + ' G',
-      lock: s.zeroGravity ? L('off') : s.lock + '/' + p.lock + 'f',
+      lock: s.researchMode ? '∞' : s.lock + '/' + p.lock + 'f',
       pending: `${t('Queued', '待结算')} ${s.edges.length + s.pending.length}`,
       special: s.delay
         ? 'ARE ' + s.delay + 'f'
-        : s.hyper
-          ? 'HYPER'
-          : s.ahead.length
-            ? '↥ ' + s.ahead.map((n) => n + 1).join(' → ')
-            : '',
+        : s.hyper ? 'HYPER' : '',
     };
     for (const [key, v] of Object.entries(values)) {
       if (!reading[key]) continue;
@@ -820,10 +882,11 @@ globalThis.createQP2Lab = ({
     }
     const art = $('.booster-art');
     art.style.setProperty('--level-color', levelColor(l));
+    art.dataset.level = l;
     art.style.setProperty('--xp-color', levelColor(l + 1));
     art.classList.toggle('sign-mismatch', l * s.xp < 0);
     const text = $('#boost-altitude');
-    set(text, s.height.toFixed(1) + ' m');
+    set(text, s.height.toFixed(1));
     text.style.fontSize = Math.min(76, 600 / text.textContent.length) + 'px';
     for (const shape of art.querySelectorAll('[data-tier]'))
       shape.classList.toggle('lit', l >= +shape.dataset.tier);
@@ -873,7 +936,6 @@ globalThis.createQP2Lab = ({
       ['das', 0, 50],
       ['arr', 0, 20],
       ['soft', 0, 20],
-      ['previews', 0, 6],
       ['precision', 1, 6],
       ['limit', 20, 1000],
     ];
@@ -1000,7 +1062,7 @@ globalThis.createQP2Lab = ({
                 '消行延迟期间不能换块，其余时间当前块不能为空。'
               );
             data.piece = session.active
-              ? { ...s.piece, type: cur, rot: 0, kick: -1 }
+              ? { ...s.piece, type: cur, extra: false, rot: 0, kick: -1 }
               : C.spawnPiece(cur, s.rows);
             if (C.blocked(s, data.piece)) return t('Piece overlaps the board.', '方块与场地重叠。');
           }
@@ -1064,10 +1126,9 @@ globalThis.createQP2Lab = ({
       session.command({ action: 'paint', x, y, cell });
     render();
   }
-  function refresh(showReverse = session.s.mods[0]?.startsWith('r') || false) {
-    clearInterval(charging);
+  function refresh() {
+    clearTimeout(charging);
     logs = null;
-    reverse = showReverse;
     paintMode(false);
     renderMods();
     slotInfo();
@@ -1076,7 +1137,7 @@ globalThis.createQP2Lab = ({
   function pause() {
     cancelAnimationFrame(raf);
     batching = false;
-    clearInterval(charging);
+    clearTimeout(charging);
     session.pause();
     render();
   }
@@ -1126,6 +1187,74 @@ globalThis.createQP2Lab = ({
       raf = requestAnimationFrame(() => advance(ticks - 600));
     }
   }
+  function resetRun(startImmediately) {
+    cancelAnimationFrame(raf);
+    batching = false;
+    const { mods, seed, researchMode } = session.s;
+    session.reset({ mods, seed, ...(startImmediately ? { researchMode } : {}) });
+    refresh();
+    if (startImmediately) play();
+  }
+  function cancelModPress() {
+    if (!modPress) return;
+    clearTimeout(modPress.timer);
+    modPress.button.classList.remove('reversing');
+    modPress = null;
+  }
+  function chooseMod(mod, focus) {
+    if (!session.canChangeMods) return;
+    const current = session.s.mods;
+    let mods = [];
+    if (mod) {
+      if (current.includes(mod)) mods = current.filter(m => m !== mod);
+      else mods = mod.startsWith('r') || current[0]?.startsWith('r') ? [mod] : [...current, mod];
+    }
+    if (current.join() === mods.join() || !confirmChange()) return;
+    session.changeMods(mods);
+    refresh();
+    if (mod?.startsWith('r') && mods.includes(mod)) {
+      el('modgrid').querySelector('[aria-pressed="true"]').classList.add('stamping');
+    }
+    if (focus && mod) el('modgrid').children[codes.indexOf(mod.replace(/^r/, ''))].focus({ preventScroll: true });
+  }
+  function bindModPress() {
+    const grid = el('modgrid');
+    function start(button, id) {
+      if (!button || button.disabled || modPress || button.dataset.mod.startsWith('r')) return;
+      button.classList.add('reversing');
+      const timer = setTimeout(() => {
+        cancelModPress();
+        if (!button.isConnected || dialog.open || !session.canChangeMods) return;
+        chooseMod('r' + button.dataset.mod, typeof id === 'string');
+      }, reverseHoldMs);
+      modPress = { button, id, timer };
+    }
+    listen(grid, 'pointerdown', e => {
+      if (e.isPrimary && e.button === 0) start(e.target.closest('[data-mod]'), e.pointerId);
+    });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      listen(window, event, e => { if (modPress?.id === e.pointerId) cancelModPress(); });
+    listen(grid, 'pointerout', e => {
+      if (modPress?.id === e.pointerId && !modPress.button.contains(e.relatedTarget)) cancelModPress();
+    });
+    listen(grid, 'contextmenu', e => e.preventDefault());
+    listen(grid, 'keydown', e => {
+      if (!['Space', 'Enter'].includes(e.code)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      const button = e.target.closest('[data-mod]');
+      if (button?.dataset.mod.startsWith('r')) button.click();
+      else start(button, e.code);
+    });
+    listen(grid, 'keyup', e => {
+      if (modPress?.id !== e.code) return;
+      const { button } = modPress;
+      cancelModPress();
+      button.click();
+    });
+    listen(grid, 'focusout', e => { if (modPress?.button === e.target) cancelModPress(); });
+    listen(window, 'blur', cancelModPress);
+  }
   function click(e) {
     const b = e.target.closest('button');
     if (!b || dialog.open || b.disabled || dialog.contains(b)) return;
@@ -1134,7 +1263,7 @@ globalThis.createQP2Lab = ({
     const { s } = session,
       { do: id, mod, brush: cell } = b.dataset;
     if (id === 'research') {
-      session.command({ action: 'edit', values: { zeroGravity: !s.zeroGravity } });
+      session.command({ action: 'edit', values: { researchMode: !s.researchMode } });
       return render();
     }
     if (id === 'battle' || id === 'autoKO') {
@@ -1146,33 +1275,13 @@ globalThis.createQP2Lab = ({
       paintMode(true);
       return;
     }
-    if (mod || id === 'clearMods') {
-      if (!session.canChangeMods) return;
-      const selected = s.mods.includes(mod);
-      let mods = [];
-      if (mod && !selected) mods = reverse || s.mods[0]?.startsWith('r') ? [mod] : [...s.mods, mod];
-      if (selected) mods = s.mods.filter((m) => m !== mod);
-      if (s.mods.join() === mods.join() || !confirmChange()) return;
-      session.changeMods(mods);
-      refresh(reverse);
-      if (mod && !e.detail) $('[data-mod="' + mod + '"]').focus({ preventScroll: true });
-      return;
-    }
+    if (mod || id === 'clearMods') return chooseMod(mod, !e.detail);
     const name = el('slots').value;
     const input = (k) => $('[name="' + k + '"]');
     if (id === 'play') return play();
     if (id === 'settings') return settings();
     if (id === 'edit' || id === 'new') return edit(id === 'new');
-    if (id === 'normal' || id === 'reverse') {
-      reverse = id === 'reverse';
-      return renderMods();
-    }
-    if (id === 'reset') {
-      pause();
-      if (!confirmChange()) return;
-      session.reset({ mods: s.mods, seed: s.seed });
-      return refresh();
-    }
+    if (id === 'reset') return resetRun(false);
     if (id === 'paint' || id === 'done') paintMode(!painting);
     if (id === 'tick') advance(1);
     if (id === 'step') advance(10 - (s.tick % 10));
@@ -1261,7 +1370,9 @@ globalThis.createQP2Lab = ({
     if (down && e.target.closest('button,summary,a') && (e.code === 'Space' || e.code === 'Enter')) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (key === 'pause') {
+    if (key === 'restart') {
+      if (down) resetRun(true);
+    } else if (key === 'pause') {
       if (down) play();
     } else if (key === 'step') {
       if (down) advance(10 - (session.s.tick % 10));
@@ -1272,7 +1383,7 @@ globalThis.createQP2Lab = ({
     abort = new window.AbortController();
     panel.classList.add('lab');
     panel.innerHTML = markup();
-    drawTower = createTowerView($('.tower-view'));
+    drawTower = createTowerView($('.tower-view'), { endless: true });
     dialog = el('dialog');
     reading = Object.fromEntries(
       [...panel.querySelectorAll('[data-value]')].map((b) => [b.dataset.value, b])
@@ -1288,6 +1399,7 @@ globalThis.createQP2Lab = ({
       warn(t('Settings cannot be stored on this device.', '本地存储不可用，设置仅本次有效。'));
     renderSlots();
     refresh();
+    bindModPress();
     listen(panel, 'click', (e) => {
       click(e);
       if (
@@ -1299,17 +1411,17 @@ globalThis.createQP2Lab = ({
         el('board').focus({ preventScroll: true });
     });
     const b2b = control('addB2b');
-    const stopCharging = () => clearInterval(charging);
+    const stopCharging = () => clearTimeout(charging);
     const startCharging = () => {
       stopCharging();
       const start = performance.now();
       const add = () => {
         syncClock(performance.now());
         if (b2b.disabled || session.s.dead || session.replay || batching) return stopCharging();
-        session.command({ action: 'addB2b', amount: performance.now() - start < 1200 ? 1 : 10 });
+        session.command({ action: 'addB2b', amount: 1 });
+        charging = setTimeout(add, chargeDelay(performance.now() - start));
         render();
       };
-      charging = setInterval(add, 60);
       add();
     };
     listen(b2b, 'pointerdown', (e) => {
@@ -1317,7 +1429,7 @@ globalThis.createQP2Lab = ({
       b2b.setPointerCapture(e.pointerId);
       startCharging();
     });
-    for (const event of ['lostpointercapture', 'pointercancel', 'blur']) listen(b2b, event, stopCharging);
+    for (const event of ['pointerup', 'lostpointercapture', 'pointercancel', 'blur']) listen(b2b, event, stopCharging);
     for (const event of ['keydown', 'keyup'])
       listen(b2b, event, (e) => {
         if (e.code !== 'Space' && e.code !== 'Enter') return;
@@ -1369,9 +1481,10 @@ globalThis.createQP2Lab = ({
   }
   function unmount() {
     if (!panel) return;
+    cancelModPress();
     batching = false;
     cancelAnimationFrame(raf);
-    clearInterval(charging);
+    clearTimeout(charging);
     session.pause();
     abort.abort();
     drawTower = null;

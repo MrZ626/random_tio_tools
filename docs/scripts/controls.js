@@ -179,14 +179,20 @@ globalThis.QPControls = (() => {
         s.next.push('5');
         s.usedI5 = true;
       }
-      s.next.push(...pieces, ...shuffle(bag));
+      const seen = new Set();
+      for (const type of [...pieces, ...shuffle(bag)]) {
+        s.next.push(type);
+        if (seen.has(type)) s.extraNext.push(s.next.length);
+        seen.add(type);
+      }
+      s.bagEnds.push(s.next.length);
     }
   }
   // Predict the next bag without committing its RNG, streak penalty or one-off I5.
   function previewNext(s, count) {
     if (s.mods.includes('rnh')) count = Math.min(1, count);
     const next = s.next.slice(0, count);
-    if (next.length < count) refill({ ...s, next, rng: { ...s.rng } }, count);
+    if (next.length < count) refill({ ...s, next, bagEnds: [], extraNext: [], rng: { ...s.rng } }, count);
     return next.slice(0, count);
   }
   function spawnPiece(type, rows) {
@@ -196,19 +202,24 @@ globalThis.QPControls = (() => {
   }
   function takeNext(s) {
     refill(s);
-    return s.next.shift();
+    s.bagEnds = s.bagEnds.filter(n => n > 1).map(n => n - 1);
+    const extra = s.extraNext[0] === 1;
+    s.extraNext = s.extraNext.filter(n => n > 1).map(n => n - 1);
+    return { type: s.next.shift(), extra };
   }
-  const canHold = (s) => !s.held && !s.mods.some((m) => m === 'nh' || m === 'rnh');
-  function swapHold(s, type) {
-    const old = s.hold;
+  const canHold = (s) => (s.researchMode || !s.held) && !s.mods.some((m) => m === 'nh' || m === 'rnh');
+  function swapHold(s, { type, extra }) {
+    const old = s.hold ? { type: s.hold, extra: s.holdExtra } : null;
     s.hold = type;
+    s.holdExtra = !!extra;
     s.held = true;
     return old;
   }
-  function spawn(s, type) {
-    if (!type) type = takeNext(s);
+  function spawn(s, entry) {
+    const { type, extra } = typeof entry === 'string' && entry ? { type: entry } : entry || takeNext(s);
     refill(s);
     s.piece = spawnPiece(type, s.rows);
+    if (extra) s.piece.extra = true;
     s.gravityLeft = s.lock = s.resets = 0;
     // A real line clear protects this turn, including delayed entry and hold.
     // Only an obstructed, unprotected spawn can end a run.
@@ -250,7 +261,7 @@ globalThis.QPControls = (() => {
   // Resolve instant descent before the first step and after every cell.
   // Only gravity() advances the lock timer, once per rule frame.
   function shift(s, sweep = false) {
-    const instant = (s.keys.soft && s.config.soft === 0) || (!s.zeroGravity && s.mods.includes('rgv'));
+    const instant = (s.keys.soft && s.config.soft === 0) || s.mods.includes('rgv');
     if (instant) drop(s);
     let moved = false;
     while (move(s, s.dir, 0)) {
@@ -345,7 +356,7 @@ globalThis.QPControls = (() => {
         break;
       }
     }
-    if (!blocked(s, s.piece, 0, -1)) return false;
+    if (s.researchMode || !blocked(s, s.piece, 0, -1)) return false;
     return ++s.lock >= delay;
   }
 
@@ -367,7 +378,7 @@ globalThis.QPControls = (() => {
     } else if (down && active) {
       if (key === 'soft') move(s, 0, -1);
       if (turns[key]) rotate(s, turns[key]);
-      if (key === 'hold' && canHold(s)) spawn(s, swapHold(s, s.piece.type));
+      if (key === 'hold' && canHold(s)) spawn(s, swapHold(s, s.piece));
       if (key === 'hard') {
         const target = landing(s);
         if (target.y !== s.piece.y) target.kick = -1;

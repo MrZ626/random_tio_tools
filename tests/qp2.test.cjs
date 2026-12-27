@@ -39,7 +39,7 @@ test('rMS applies held inputs on the spawn tick, hold before rotation before cha
     ['ccw', 3],
     ['half', 2],
   ]) {
-    const s = create({ mods: ['rms'], current: 'I', hold: 'T', zeroGravity: true });
+    const s = create({ mods: ['rms'], current: 'I', hold: 'T', researchMode: true });
     delayedClear(s);
     const next = s.next[0];
     key(s, turn);
@@ -80,7 +80,7 @@ test('rMS ignores released inputs and earlier holds, including a release on the 
 });
 test('rMS empty hold and latest held rotation survive a mid-delay snapshot and replay', () => {
   const a = new Session(R);
-  a.reset({ mods: ['rms'], current: 'I', zeroGravity: true });
+  a.reset({ mods: ['rms'], current: 'I', researchMode: true });
   prepareClear(a.s);
   a.command({ action: 'key', key: 'hard', down: true });
   a.step();
@@ -101,7 +101,7 @@ test('rMS empty hold and latest held rotation survive a mid-delay snapshot and r
 
 test('IN and rIN fade each lock in 200 ticks, only IN pulses for one second every five seconds', () => {
   for (const m of ['in', 'rin']) {
-    const s = create({ mods: [m], current: 'O', zeroGravity: true });
+    const s = create({ mods: [m], current: 'O', researchMode: true });
     s.garbage = [];
     advance(s, 600);
     key(s, 'hard');
@@ -131,7 +131,7 @@ test('IN and rIN fade each lock in 200 ticks, only IN pulses for one second ever
   }
 });
 test('invisibility timestamps follow clears, garbage rise and edits without affecting garbage visibility', () => {
-  const s = create({ mods: ['rin'], current: 'O', zeroGravity: true });
+  const s = create({ mods: ['rin'], current: 'O', researchMode: true });
   s.garbage = [];
   for (const y of [0, 1]) {
     s.board[y] = C.row('G');
@@ -179,7 +179,7 @@ test('B2B shortcut charges without stepping or granting XP, Single releases Surg
 test('every spawn rests its lowest occupied edge on the roof, including hold and the short board', () => {
   for (const mods of [[], ['rvl']]) {
     for (const type of 'IJLOSTZ5') {
-      const s = create({ current: type, hold: type, mods, zeroGravity: true });
+      const s = create({ current: type, hold: type, mods, researchMode: true });
       const check = () => {
         assert.equal(s.piece.type, type);
         assert.equal(Math.min(...C.cells(s.piece).map(([, y]) => y)), s.rows, type);
@@ -217,7 +217,7 @@ test('only overlap with occupied spawn cells ends a run, including on the first 
 });
 test('locking entirely above either roof away from the next piece is safe', () => {
   for (const mods of [[], ['rvl']]) {
-    const s = create({ mods, current: 'O', next: ['O'], zeroGravity: true });
+    const s = create({ mods, current: 'O', next: ['O'], researchMode: true });
     s.board[s.rows - 1][0] = 'G';
     for (let i = 0; i < 4; i++) {
       key(s, 'left');
@@ -250,7 +250,7 @@ function hardDrop(s) {
   frame(s);
 }
 test('successive clears rescue the player, but a non-clear ends protection even after a shortcut', () => {
-  const s = create({ current: 'I', next: [...'IIOI'], zeroGravity: true });
+  const s = create({ current: 'I', next: [...'IIOI'], researchMode: true });
   ceilingClear(s);
   s.board[21][3] = 'G';
   s.board[22] = s.board[19].slice();
@@ -274,7 +274,7 @@ test('successive clears rescue the player, but a non-clear ends protection even 
 test('clear protection lifts a replacement only as far as required, including rMS buffered hold and replay', () => {
   for (const mods of [[], ['rms']]) {
     const a = new Session(R);
-    a.reset({ mods, current: 'I', next: ['I'], hold: 'O', zeroGravity: true });
+    a.reset({ mods, current: 'I', next: ['I'], hold: 'O', researchMode: true });
     ceilingClear(a.s);
     for (const y of [21, 22, 23, 26]) a.s.board[y][4] = 'G';
     a.command({ action: 'key', key: 'hard', down: true });
@@ -296,7 +296,7 @@ test('clear protection lifts a replacement only as far as required, including rM
   }
 });
 test('the storage limit is not a ceiling for protected spawns or locking invisible pieces', () => {
-  const s = create({ mods: ['in'], current: 'I', next: ['O', 'O'], zeroGravity: true });
+  const s = create({ mods: ['in'], current: 'I', next: ['O', 'O'], researchMode: true });
   ceilingClear(s);
   for (let y = 21; y < 40; y++) s.board[y][4] = 'G';
   hardDrop(s);
@@ -308,7 +308,7 @@ test('the storage limit is not a ceiling for protected spawns or locking invisib
   assert.ok(s.dead);
 });
 test('incoming and permanent rows can lift the active piece and preserve the highest occupied row', () => {
-  const s = create({ mods: ['in'], current: 'O', zeroGravity: true });
+  const s = create({ mods: ['in'], current: 'O', researchMode: true });
   s.board[19][4] = 'G';
   act(s, 'paint', { x: 0, y: 39, cell: 'L' });
   s.rising.push({ row: C.row('G') });
@@ -329,7 +329,7 @@ test('rotation markers use matrix centers, including O and I grid intersections 
     ['O', 5, 21],
     ['5', 4.5, 20.5],
   ]) {
-    const s = create({ current: type, zeroGravity: true });
+    const s = create({ current: type, researchMode: true });
     assert.deepEqual(C.pivot(s.piece), [x, y]);
     const origin = { ...s.piece };
     key(s, 'cw');
@@ -354,16 +354,88 @@ test('extended preview spans bags without changing the queue, RNG or one-time I5
     assert.equal(s.piece.type, next);
   }
   assert.equal(C.previewNext(create({ mods: ['rnh'] }), 10).length, 1);
+  const research = create({ mods: ['rnh'], researchMode: true });
+  const snapshot = structuredClone(research);
+  assert.equal(C.previewNext(research, 6).length, 1);
+  assert.deepEqual(research.bagEnds, []);
+  assert.deepEqual(research, snapshot);
   assert.deepEqual(C.previewNext(s, 0), []);
 });
 
-test('zero gravity overrides GV and rGV, keeps the clock and manual drops, and suspends lock', () => {
+test('bag ends follow the real queue, including I5, penalty pieces and edited queues', () => {
+  const s = create({ seed: 42 });
+  assert.deepEqual(s.bagEnds, [6]);
+  s.streak = 40;
+  C.spawn(s);
+  assert.deepEqual(s.bagEnds, [5, 16]);
+  assert.deepEqual(s.extraNext, [14, 15, 16]);
+  const saved = structuredClone(s);
+  for (let i = 0; i < 5; i++) C.spawn(s);
+  assert.deepEqual(s.bagEnds, [11]);
+  assert.deepEqual(s.extraNext, [9, 10, 11]);
+  assert.deepEqual(saved.bagEnds, [5, 16]);
+  R.submit(s, { action: 'edit', values: { next: ['T', 'Z'] } });
+  assert.deepEqual(s.bagEnds, []);
+  assert.deepEqual(s.extraNext, []);
+  C.spawn(s);
+  assert.deepEqual(s.bagEnds, [11]);
+});
+
+test('research allows repeated Hold, keeps extra markers and respects No Hold', () => {
+  function hold(s) {
+    for (const down of [true, false]) {
+      R.submit(s, { action: 'key', key: 'hold', down });
+      R.advance(s, 1);
+    }
+  }
+  const s = create({ researchMode: true, streak: 60 });
+  for (let i = 0; i < 8; i++) C.spawn(s);
+  assert.equal(s.piece.extra, true);
+  const type = s.piece.type;
+  hold(s);
+  assert.equal(s.holdExtra, true);
+  const queue = s.next.slice();
+  hold(s);
+  assert.equal(s.piece.type, type);
+  assert.equal(s.piece.extra, true);
+  assert.deepEqual(s.next, queue);
+  for (const mod of ['nh', 'rnh']) {
+    const blocked = create({ mods: [mod], researchMode: true });
+    hold(blocked);
+    assert.ok(!blocked.hold);
+  }
+});
+
+test('spawn warning uses the top two rows of headroom, ignoring pending garbage', () => {
+  for (const [mods, threshold] of [[[], 18], [['rvl'], 12]]) {
+    const s = create({ mods });
+    s.board[threshold - 2][0] = 'T';
+    s.garbage.push({ amount: 10 });
+    assert.equal(R.inDanger(s), false);
+    s.board[threshold - 1][9] = 'G';
+    assert.equal(R.inDanger(s), true);
+  }
+});
+
+test('targeting relief uses occupied row 16 independently of spawn warning', () => {
+  const s = create();
+  s.board[14][0] = 'T';
+  s.garbage.push({ amount: 5, due: 300 });
+  advance(s, 150);
+  assert.equal(s.weight, 3);
+  s.board[15][0] = 'T';
+  advance(s, 150);
+  assert.equal(s.weight, 1.5);
+  assert.equal(R.inDanger(s), false);
+});
+
+test('research mode preserves normal, GV and rGV gravity and suspends only auto-lock', () => {
   for (const mods of [[], ['gv'], ['rgv']]) {
-    const s = create({ mods, zeroGravity: true, current: 'T', config: { ...C.defaults, soft: 0 } });
+    const s = create({ mods, researchMode: true, current: 'T', config: { ...C.defaults, soft: 0 } });
     const start = structuredClone(s.piece);
-    assert.equal(R.parameters(s).g, 0);
+    assert.equal(R.parameters(s).g, R.parameters(create({ mods })).g);
     advance(s, 3600);
-    assert.deepEqual(s.piece, start);
+    assert.ok(s.piece.y < start.y);
     assert.equal(s.frame, 360);
     assert.ok(s.height > 0);
     key(s, 'soft');
@@ -379,18 +451,18 @@ test('zero gravity overrides GV and rGV, keeps the clock and manual drops, and s
   }
 });
 
-test('zero gravity can freeze a nearly complete lock, then resume it across a replay', () => {
+test('research mode can freeze a nearly complete lock, then resume it across a replay', () => {
   const a = new Session(R);
   a.reset({ mods: ['rgv'] });
   a.advance(230);
   assert.equal(a.s.lock, 23);
   a.save('before');
-  a.command({ action: 'edit', values: { zeroGravity: true } });
+  a.command({ action: 'edit', values: { researchMode: true } });
   a.advance(600);
   assert.equal(a.s.lock, 23);
   assert.equal(a.s.pieces, 0);
   a.save('frozen');
-  a.command({ action: 'edit', values: { zeroGravity: false } });
+  a.command({ action: 'edit', values: { researchMode: false } });
   a.step();
   assert.equal(a.s.pieces, 1);
   const after = structuredClone(a.s);
@@ -398,13 +470,13 @@ test('zero gravity can freeze a nearly complete lock, then resume it across a re
   a.advance(610);
   assert.deepEqual(a.s, after);
   a.load('frozen');
-  assert.ok(a.s.zeroGravity);
+  assert.ok(a.s.researchMode);
   a.step();
   assert.equal(a.s.pieces, 0);
 });
 
 test('last clear is shared by shortcuts and actual clears, independent of AS and log retention', () => {
-  const s = create({ current: 'I', limit: 1, zeroGravity: true });
+  const s = create({ current: 'I', limit: 1, researchMode: true });
   act(s, 'tsd');
   frame(s);
   assert.deepEqual(s.lastResult, { type: 'T', kind: 'spin', lines: 2, pc: false });
@@ -515,7 +587,7 @@ test('Lv.600 and EX Lv.6000 drain, demotion and unbounded negative rank', () => 
 });
 test('a negative-rank send releases negative altitude separately from natural descent', () => {
   const a = new Session(R);
-  a.reset({ rank: -4, height: 0, zeroGravity: true });
+  a.reset({ rank: -4, height: 0, researchMode: true });
   a.save('start');
   a.command({ action: 'quad' });
   a.step();
@@ -617,7 +689,7 @@ test('zero ARR retries instant soft drop between every horizontal cell in both d
     ['right', 6],
     ['left', 2],
   ]) {
-    const s = ledge({ zeroGravity: true });
+    const s = ledge({ researchMode: true });
     key(s, 'soft');
     stepTick(s);
     assert.equal(s.piece.y, 4);
@@ -657,15 +729,15 @@ test('instant descent checks the first key edge and each delayed repeat, includi
     assert.deepEqual([s.piece.x, s.piece.y], [6, 0]);
   }
 });
-test('normal lateral sweeps still work when soft drop is released or 20G is disabled', () => {
+test('after soft drop release, research mode still applies 20G between lateral steps only in rGV', () => {
   for (const mods of [[], ['rgv']]) {
-    const s = ledge({ mods, zeroGravity: true });
+    const s = ledge({ mods, researchMode: true });
     key(s, 'soft');
     stepTick(s);
     key(s, 'soft', false);
     key(s, 'left');
     stepTick(s);
-    assert.deepEqual([s.piece.x, s.piece.y], [0, 4]);
+    assert.deepEqual([s.piece.x, s.piece.y], mods.includes('rgv') ? [2, 0] : [0, 4]);
   }
   const s = ledge({ config: { ...C.defaults, arr: 0, das: 0 } });
   key(s, 'soft');
@@ -744,7 +816,7 @@ test('windup queues two waves, red segments and grace appear at 60+30i', () => {
   assert.equal(s.streak, 4);
 });
 test('the opponent banks weighted RPM each frame, including changes in the middle of a wave', () => {
-  const s = create({ zeroGravity: true, sim: { battle: true, stability: 100 } });
+  const s = create({ researchMode: true, sim: { battle: true, stability: 100 } });
   s.board[15][0] = 'G';
   advance(s, 9);
   assert.equal(R.banked(s), 0);
@@ -769,7 +841,7 @@ test('the opponent banks weighted RPM each frame, including changes in the middl
 
 test('stable three-second waves preserve fractional RPM over a minute and jitter only changes timing', () => {
   for (const stability of [0, 100]) {
-    const s = create({ mods: ['ex'], zeroGravity: true, sim: { battle: true, rpm: 59, stability } });
+    const s = create({ mods: ['ex'], researchMode: true, sim: { battle: true, rpm: 59, stability } });
     advance(s, 36000);
     assert.equal(s.enemySent + R.banked(s), 59);
     const waves = s.log.filter((e) => e.name === 'wave');
@@ -787,9 +859,26 @@ test('stable three-second waves preserve fractional RPM over a minute and jitter
   }
 });
 
+test('buffer color follows each packet’s original wait, including the half-way and due frames', () => {
+  const s = create({ researchMode: true });
+  act(s, 'hit', { amount: 4, height: 0 });
+  frame(s);
+  const { due, wait } = s.garbage[0];
+  assert.ok(wait > 0);
+  const phase = () => R.redPackets(s)[0].phase;
+  assert.equal(phase(), 'caution');
+  s.frame = due - Math.floor(wait / 2) - 1;
+  assert.equal(phase(), 'caution');
+  s.frame++;
+  assert.equal(phase(), 'danger');
+  s.frame = due;
+  assert.equal(phase(), 'ready');
+  assert.equal(R.redPackets(create({ mods: ['rin'] }))[0].phase, 'ready');
+});
+
 test('batch size splits a wave into real packets and group boundaries survive rising and cancellation', () => {
   const options = { battle: true, rpm: 220, stability: 100, batchSize: 4 };
-  const s = create({ zeroGravity: true, sim: options, cap: 6 });
+  const s = create({ researchMode: true, sim: options, cap: 6 });
   advance(s, 1799);
   assert.equal(R.red(s), 0);
   stepTick(s);
@@ -808,7 +897,7 @@ test('batch size splits a wave into real packets and group boundaries survive ri
   assert.deepEqual(R.redSegments(s), [4, 3]);
   advance(s, 40);
   assert.deepEqual(R.redSegments(s), [3, 3]);
-  const whole = create({ zeroGravity: true, sim: { ...options, batchSize: 11 } });
+  const whole = create({ researchMode: true, sim: { ...options, batchSize: 11 } });
   advance(whole, 1800);
   assert.equal(R.red(whole), 0);
   assert.deepEqual(
@@ -835,7 +924,7 @@ test('KO charge uses sent attack after cancellation, without counting the ally o
 });
 
 test('KO scheduling uses strict >26 and a squared random delay for every threshold crossed', () => {
-  const s = create({ sim: { autoKO: true, koDifficulty: 0 }, koCharge: 26, zeroGravity: true });
+  const s = create({ sim: { autoKO: true, koDifficulty: 0 }, koCharge: 26, researchMode: true });
   frame(s);
   assert.equal(s.koBuffer.length, 0);
   s.height = 0;
@@ -911,7 +1000,7 @@ test('simulation options are bounded, individually switchable and preserved on r
 
 test('replay restores simulation settings, RNG, delayed KOs, timed changes and incoming packets', () => {
   const a = new Session(R);
-  a.reset({ zeroGravity: true, sim: { battle: true, autoKO: true, rpm: 135 } });
+  a.reset({ researchMode: true, sim: { battle: true, autoKO: true, rpm: 135 } });
   a.advance(9);
   for (let i = 0; i < 6; i++) a.command({ action: 'quad' });
   a.step();
@@ -1010,7 +1099,7 @@ test('surge builds and breaks. Timed fatigue inserts permanent lines only once',
 });
 test('rAS penalty alone is safe. A blocked spawn stops fast forward and clearing keeps resources and time', () => {
   const a = new Session(R);
-  a.reset({ mods: ['ras'], current: 'O', next: ['O'], zeroGravity: true });
+  a.reset({ mods: ['ras'], current: 'O', next: ['O'], researchMode: true });
   a.play();
   a.command({ action: 'single' });
   a.command({ action: 'single' });
@@ -1084,6 +1173,15 @@ test('same tick replay at different speeds and display rates reproduces the comp
     assert.deepEqual(a.s, expected);
   }
 });
+test('restart defaults to R without overwriting existing key bindings', () => {
+  assert.equal(defaults.bindings.restart, 'KeyR');
+  const old = validate({ bindings: { left: 'KeyR', right: 'KeyD' } });
+  assert.equal(old.bindings.left, 'KeyR');
+  assert.equal(old.bindings.right, 'KeyD');
+  assert.equal(new Set(Object.values(old.bindings)).size, Object.keys(defaults.bindings).length);
+  assert.equal(validate({ bindings: { restart: 'KeyT' } }).bindings.restart, 'KeyT');
+});
+
 test('settings schema only accepts known, bounded data', () => {
   const invalid = validate({ das: 63, arr: -1, ghost: false, unknown: 'x', bindings: { left: 'Space' } });
   assert.equal(invalid.das, 63);
@@ -1117,6 +1215,35 @@ test('penalty bag starts with the one-time I5, then a shuffled seven and extras'
   assert.ok(s.usedI5);
   const vl = create({ streak: 40, mods: ['vl'] });
   assert.equal(vl.next.length, 8);
+});
+
+test('rAS starts with ten singles and excludes the last hole for ten actual rises', () => {
+  for (const seed of [1, 42, 626, 2026]) {
+    const s = create({ mods: ['ras'], seed, cap: 10, researchMode: true });
+    assert.deepEqual(R.redSegments(s), Array(10).fill(1));
+    assert.equal(s.grace, 10);
+    assert.ok(R.parameters(s).inner < 1);
+    key(s, 'hard');
+    frame(s);
+    assert.equal(s.rising.length, 10);
+    assert.equal(s.distinctRowsLeft, 10);
+    advance(s, 500);
+    assert.equal(s.distinctRowsLeft, 0);
+    const holes = s.board.slice(0, 10).map(row => row.indexOf(''));
+    assert.ok(holes.every((x, i) => x >= 0 && x !== holes[i - 1]));
+  }
+});
+
+test('rAS rows cancelled during rise do not consume the opening guarantee', () => {
+  const s = create({ mods: ['ras'], cap: 10, researchMode: true });
+  key(s, 'hard');
+  frame(s);
+  act(s, 'tsd');
+  frame(s);
+  const cancelled = s.attack.cancel;
+  assert.ok(cancelled > 0);
+  advance(s, 500);
+  assert.equal(s.distinctRowsLeft, cancelled);
 });
 
 test('garbage can still be cancelled while rising, EX inserts instantly', () => {

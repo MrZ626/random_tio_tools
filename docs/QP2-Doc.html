@@ -330,6 +330,7 @@
       content: ''; position: absolute; inset: 0; background: #AAAAAA;
       opacity: var(--summit-fade, 0);
     }
+    .tower-view.summit-reveal::after { transition: opacity 1s linear; }
     .tower-sky, .tower-moon {
       --moon-size: min(21.6cqh, 38.4cqw);
       --sky-offset: calc((50cqh + var(--moon-size) * .22) * var(--moon-distance));
@@ -478,7 +479,8 @@
     .booster-art text { font: 700 98px system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.045em; fill: var(--altitude-color); }
     .booster-art [data-tier] { fill: currentColor; }
     .booster-art [data-tier]:not(.lit) { display: none; }
-    .booster-art .track { fill: var(--track-color); }
+    .booster-art .track { fill: var(--level-color); }
+    .booster-art[data-level="1"] .track { fill: #00000099; }
     .booster-art .charge { fill: var(--xp-color); }
     .boost-threshold { stroke: #fff; stroke-width: 5; stroke-linecap: round; animation: fatigue-mark .8s ease-in-out infinite; }
     .boost-threshold[hidden] { display: none; }
@@ -865,7 +867,6 @@
       if (code !== 'overview' && code !== 'roverview' && !Object.hasOwn(mods, code)) code = 'overview';
       lastModCode = code;
       const reversed = code.startsWith('r');
-      document.documentElement.classList.toggle('reversed-theme', reversed);
       const overview = reversed ? 'roverview' : 'overview';
       const codes = [overview, ...Object.keys(mods).filter(key => key.startsWith('r') === reversed)];
       const label = key => key === overview ? t('Overview', '总览') : modIcon(key) + modLabel(key);
@@ -975,6 +976,10 @@
       labAssets.set(file, asset);
       return asset;
     }
+    function setReversedTheme(reversed) {
+      document.documentElement.classList.toggle('reversed-theme', reversed);
+    }
+    const chargeDelay = elapsed => elapsed < 350 ? 350 : elapsed < 1600 ? 60 : elapsed < 3200 ? 25 : 10;
     async function showLab(panel) {
       panel.textContent = t('Loading lab…', '正在加载实验室…');
       try {
@@ -984,7 +989,7 @@
         ]);
         await labLoad;
         if (!panel.isConnected) return;
-        lab ??= window.createQP2Lab({ t, floors, hyperEntryRank, levelColor, modIcon, modLabel,
+        lab ??= window.createQP2Lab({ t, floors, hyperEntryRank, levelColor, modIcon, modLabel, setReversedTheme, chargeDelay,
           modName: key => mods[key]().name, boosterArt, boostFillPolygon, createTowerView, syncMusic });
         lab.mount(panel);
       } catch (err) {
@@ -1014,7 +1019,8 @@
         const gated = ['hyperspeed', 'cancellation'].includes(chapter);
         if (!gated || !showWarning(panel, chapter)) pages[chapter](panel);
       }
-      syncMusic(chapter === 'about');
+      setReversedTheme(chapter !== 'lab' && lastModCode.startsWith('r'));
+      syncMusic(chapter !== 'lab');
       revealSelectedTabs();
     }
 
@@ -1414,7 +1420,7 @@
           t('All non-Spin clears are called Void and deal no attack.', '所有非 Spin 消除称为“Void”，无攻击。'),
           t('Stricter repeated-action penalty: actions are recorded only as a Spin’s line count (including 0) or Void; if two consecutive actions are identical, 20 penalty lines are added, causing immediate death.', '更苛刻的连续相同消除惩罚：只记录 Spin 不同行数（包括 0）或者 Void 的动作，只要连续两个动作相同就罚 20 行直接死亡。'),
           t('After reaching B2B ×4: Surge starts at 4, the B2B bonus becomes +2, and zero-line Spins also deal 2 attack and increase the B2B count.', '到达 B2B ×4 之后：Surge 直接从 4 开始，B2B 加伤改为 +2，不消行的 Spin 也会获得部分消除奖励（2 攻击并增加 B2B 计数）。'),
-          t('Start by receiving 10 garbage lines from the system.', '开局会收系统 10 行垃圾。'),
+          t('Start with 10 separate one-line garbage packets. For the first 10 lines that actually rise, consecutive holes are always in different columns.', '开局收到系统发送的 10 段垃圾，每段 1 行。实际上涨的前 10 行垃圾中，相邻两行的洞一定不在同一列。'),
           t('Garbage messiness increases.', '垃圾混乱度增加。'),
           t('Garbage line protection is enabled.', '启用垃圾行保护。'),
           t('Gravity no longer increases over time.', '重力不再随时间增长。'),
@@ -1486,7 +1492,19 @@
 
     // The guide supplies a smoothed camera height. The Lab supplies its exact
     // simulation height, including when stepping, loading or replaying.
-    function createTowerView(view) {
+    const summitColors = [
+      [.9, .3, .9], [.6, .3, .8], [.4, .2, .7], [.2, .5, .7], [.4, .6, .4],
+      [1, 0, .5], [1, 0, .6], [.8, 0, 1], [0, 0, 1]
+    ];
+    function summitBeam(height) {
+      const t = Math.max(0, Math.min(1, (height - 1650) / (2500 - 1650)));
+      const position = t * (summitColors.length - 1);
+      const i = Math.min(Math.floor(position), summitColors.length - 2);
+      const rgb = summitColors[i].map((v, k) => 255 * (v + (summitColors[i + 1][k] - v) * (position - i)));
+      return `rgb(${rgb.join(' ')} / ${0.626 * (1 - t)})`;
+    }
+    const summitCover = height => Math.max(0, Math.min(1, (height - 1560) / 50));
+    function createTowerView(view, { endless = false } = {}) {
       view.innerHTML = `<div class="tower-sky"></div><img class="tower-moon" alt="" src="./tower/moon.webp">
         <div class="tower-climb">${floors.map((_, i) =>
           `<img alt="" src="./tower/f${i + 1}.${i === 9 ? 'webp' : 'jpg'}" fetchpriority="${i === 0 ? 'high' : 'low'}">`).join('')}</div>
@@ -1496,8 +1514,13 @@
       let backgroundFloor = -1;
       return function drawTower(height, entering = false) {
         if (view.hidden !== (height < 0)) view.hidden = height < 0;
+        height = Number.isFinite(height) ? height : 0;
+        if (endless) {
+          view.classList.toggle('summit-reveal', height >= summit);
+          view.style.setProperty('--summit-fade', height < summit ? summitCover(height) : 0);
+        }
         if (view.hidden) return;
-        height = Math.min(maxAltitude, height || 0);
+        if (!endless) height = Math.min(maxAltitude, height);
         const index = entering ? floors.length - 1 : floorAt(height);
         climb.classList.toggle('summit-entry', entering);
         if (index !== backgroundFloor) {
@@ -1512,9 +1535,15 @@
         const rise = (height - start) / (end - start);
         climb.style.setProperty('--rise', Math.min(rise, 1) * 100 + '%');
         climb.hidden = height >= towerTop;
-        const night = Math.max(0, Math.min(1, (height - summit) / 250));
-        view.style.setProperty('--sky-top', `rgb(0 0 ${51 * (1 - night)})`);
-        view.style.setProperty('--sky-bottom', `hsl(${285 - 55 * night} 65% ${28 - 17 * night}%)`);
+        if (endless) {
+          // The existing sky gradient fades the beam from its base to transparent.
+          view.style.setProperty('--sky-top', 'transparent');
+          view.style.setProperty('--sky-bottom', height >= summit ? summitBeam(height) : 'transparent');
+        } else {
+          const night = Math.max(0, Math.min(1, (height - summit) / 250));
+          view.style.setProperty('--sky-top', `rgb(0 0 ${51 * (1 - night)})`);
+          view.style.setProperty('--sky-bottom', `hsl(${285 - 55 * night} 65% ${28 - 17 * night}%)`);
+        }
         // At entry the lower limb of the moon (excluding its halo) meets the top edge.
         view.style.setProperty('--moon-distance', (maxAltitude - height) / (maxAltitude - moonEntry));
       };
@@ -1587,7 +1616,7 @@
         // Hand off under the opaque cover, but keep scrolling at the actual camera height.
         const entering = summitFadeUntil > 0 && height < summit;
         const fade = height < summit && !entering
-          ? Math.max(0, Math.min(1, (height - 1560) / 50))
+          ? summitCover(height)
           : Math.max(0, (summitFadeUntil - now) / 1000);
         view.style.setProperty('--summit-fade', fade);
         if (cover !== 1) drawTower(height, entering);
@@ -1909,10 +1938,9 @@
           shownExpert = expert.checked = b.expert;
           const multiplier = level / 4;
           stage.style.setProperty('--level-color', levelColor(level));
+          art.dataset.level = level;
           stage.style.setProperty('--xp-color', level < 0 ? negativeLevelColor : levelColor(level + 1));
           stage.style.setProperty('--altitude-color', level < 0 ? negativeLevelColor : altitudeColors[level - 1] ?? '#ffffff');
-          // Keep the XP edge visible when adjacent levels share a color.
-          stage.style.setProperty('--track-color', level <= 1 ? '#464958' : level >= 11 ? '#777b89' : levelColor(level));
           levelDisplay.textContent = t(`Rank ${level}`, `Lv.${level}`);
           stage.querySelector('#boost-factor').textContent = `×${multiplier.toFixed(2)}`;
           stage.querySelector('#boost-cost').textContent = cost;
@@ -2024,7 +2052,7 @@
           if (!charge.isConnected) return stopCharging();
           setCharge(b.charge + 1);
           const elapsed = performance.now() - start;
-          holdTimer = setTimeout(repeat, elapsed < 350 ? 350 : elapsed < 1600 ? 60 : elapsed < 3200 ? 25 : 10);
+          holdTimer = setTimeout(repeat, chargeDelay(elapsed));
         }
         window.addEventListener('blur', stopCharging);
         repeat();
@@ -2459,7 +2487,7 @@
                 <p class="note">${t('(In this mode, the attack target cannot be changed manually.)', '（本模式无法手动指定改变攻击对象）')}</p>
                 <p>${t('Each player has a <strong>Targeting Factor</strong> state that affects their chance of being attacked. It starts at 3; the higher it is, the more likely other players are to attack this player.', '玩家有一个<strong>受击权重</strong>状态会影响自身被攻击的概率，初始值为 3，越大越容易被其他人攻击。')}</p>
                 <h4>${t('Temporary Reduction While in Danger', '危险时临时减免')}</h4>
-                <p>${t('(Disabled in 【EX】 or 【rXX】) Every 0.25 seconds, the game checks: if the highest occupied row + red-bar height is ≥16, Targeting Factor is temporarily reduced by 1.5; once no longer in danger, the 1.5 is added back.', '（【EX】或【rXX】中禁用）每 0.25 秒检查一次：若场地最高占用行 + 红条高度 ≥ 16，受击权重临时减 1.5，脱离后 1.5 会加回来。')}</p>
+                <p>${t('(Disabled in 【EX】 or 【rXX】) Every 0.25 seconds, the game checks whether the stack reaches row 16, excluding pending garbage. If so, Targeting Factor drops by 1.5 until the stack falls below row 16.', '（【EX】或【rXX】中禁用）每 0.25 秒检查一次：若场地最高占用行达到第 16 行（不计红条），受击权重临时减 1.5，降到第 16 行以下后恢复。')}</p>
                 <h4>${t('Increase over Time', '随时间增加')}</h4>
                 <p>${t('When the game time reaches 3, 5, and 7 minutes, Targeting Factor gains +1 each time.', '当时间达到 3 / 5 / 7 分钟时，受击权重 +1。')}</p>
                 <p>${t('Targeting Factor changes over time / while in danger:', '受击权重随时间 / 处于危险状态中的变化：')}</p>

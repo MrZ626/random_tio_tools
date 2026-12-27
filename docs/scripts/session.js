@@ -3,7 +3,6 @@ globalThis.QP2Session = (() => {
   const defaults = {
     ...QPControls.defaults,
     ghost: true,
-    previews: 5,
     precision: 3,
     limit: 150,
     bindings: {
@@ -17,6 +16,7 @@ globalThis.QP2Session = (() => {
       hold: 'KeyC',
       pause: 'KeyP',
       step: 'Period',
+      restart: 'KeyR',
     },
   };
   const storeKey = 'qp2.lab.settings.v1';
@@ -26,7 +26,6 @@ globalThis.QP2Session = (() => {
       ['das', 0, 500],
       ['arr', 0, 200],
       ['soft', 0, 200],
-      ['previews', 0, 6],
       ['precision', 1, 6],
       ['limit', 20, 1000],
     ]) {
@@ -37,6 +36,11 @@ globalThis.QP2Session = (() => {
     if (['last', 'neutral'].includes(raw?.conflict)) p.conflict = raw.conflict;
     if (raw?.bindings) {
       const keys = Object.keys(p.bindings);
+      // Older profiles may already use R. Reuse a free default rather than discarding their bindings.
+      if (raw.bindings.restart == null) {
+        const used = new Set(keys.filter(k => k !== 'restart').map(k => raw.bindings[k] ?? p.bindings[k]));
+        if (used.has('KeyR')) p.bindings.restart = Object.values(defaults.bindings).find(code => !used.has(code));
+      }
       const values = keys.map((k) => raw.bindings[k] ?? p.bindings[k]);
       if (
         new Set(values).size === keys.length &&
@@ -88,8 +92,8 @@ globalThis.QP2Session = (() => {
     }
     changeMods(mods) {
       if (!this.canChangeMods) return;
-      const { seed, zeroGravity } = this.s;
-      this.reset({ mods, seed, zeroGravity });
+      const { seed, researchMode } = this.s;
+      this.reset({ mods, seed, researchMode });
     }
     settings(options) {
       this.preferences = validate(options);

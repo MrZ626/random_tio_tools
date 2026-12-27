@@ -9,19 +9,25 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
   const floor = (s) => Math.max(1, floors.findLastIndex((f) => s.height >= f[0]) + 1);
   const level = (s) => Math.floor(s.rank);
   const red = (s) => s.garbage.reduce((sum, g) => sum + g.amount, s.rising.length);
+  const stackHeight = s => s.board.findLastIndex(row => row.some(Boolean)) + 1;
+  const inDanger = (s, stack = stackHeight(s)) => stack >= s.rows - 2;
   // Keep a packet intact even when only part of it is in the rise queue.
-  function redSegments(s) {
-    const sizes = [];
+  function redPackets(s) {
+    const packets = [];
     let previous;
-    function append(group, amount) {
-      if (group === previous && sizes.length) sizes[sizes.length - 1] += amount;
-      else sizes.push(amount);
+    function append(group, amount, phase) {
+      if (group === previous && packets.length) packets.at(-1).amount += amount;
+      else packets.push({ amount, phase });
       previous = group;
     }
-    for (const { group } of s.rising) append(group, 1);
-    for (const { group, amount } of s.garbage) append(group, amount);
-    return sizes;
+    for (const { group } of s.rising) append(group, 1, 'ready');
+    for (const { group, amount, due, wait } of s.garbage) {
+      const left = due - s.frame;
+      append(group, amount, left <= 0 ? 'ready' : left > wait / 2 ? 'caution' : 'danger');
+    }
+    return packets;
   }
+  const redSegments = s => redPackets(s).map(packet => packet.amount);
   const simDefaults = {
     battle: false,
     rpm: 60,
@@ -113,6 +119,9 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       rows: mods.includes('rvl') ? 14 : 20,
       piece: null,
       next: [],
+      bagEnds: [], // 1-based positions in the pending queue, including penalty pieces.
+      extraNext: [], // 1-based positions of repeated pieces in generated bags.
+      holdExtra: false,
       held: false,
       hold: '',
       dead: false,
@@ -123,7 +132,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       blighted: false,
       lastClear: '',
       lastResult: null,
-      zeroGravity: false,
+      researchMode: false,
       rank: 1,
       xp: 0,
       fatigue: 0,
@@ -154,6 +163,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       garbage: [],
       groupId: 0,
       hole: null,
+      distinctRowsLeft: mods.includes('ras') ? 10 : 0,
       ahead: [],
       rising: [],
       riseAt: 0,
@@ -188,7 +198,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       for (let y = 0; y < 12; y++) s.board[y] = C.row().map((_, x) => ((x + y) % 2 ? '' : 'G'));
     }
     if (has(s, 'rvl')) s.ahead = [chooseHole(s), chooseHole(s)];
-    if (has(s, 'rin') || has(s, 'ras')) addRed(s, has(s, 'rin') ? 3 : 10, 0);
+    if (has(s, 'rin')) addRed(s, 3, 0);
+    if (has(s, 'ras')) for (let i = 0; i < 10; i++) addRed(s, 1, 0);
     C.spawn(s, initial.current);
     updateHyper(s);
     log(s, 'new', [
@@ -277,12 +288,10 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       ex = mod(s, 'ex'),
       ms = mod(s, 'ms'),
       vl = mod(s, 'vl');
-    const g = s.zeroGravity
-      ? 0
-      : has(s, 'rgv')
-        ? 20
-        : (has(s, 'gv') ? 0.5 + 0.3 * (f - 1) : 0.02) +
-          (has(s, 'rdh') || has(s, 'ras') ? 0 : (s.frame / 60) * 0.0005);
+    const g = has(s, 'rgv')
+      ? 20
+      : (has(s, 'gv') ? 0.5 + 0.3 * (f - 1) : 0.02) +
+        (has(s, 'rdh') || has(s, 'ras') ? 0 : (s.frame / 60) * 0.0005);
     const lock = has(s, 'gv')
       ? [30, 29, 28, 27, 26, 24, 22, 20, 18, 16][f - 1]
       : has(s, 'rgv')
@@ -317,7 +326,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     };
   }
 
-  function chooseHole(s) {
+  function chooseHole(s, exclude = null) {
     const { center, favor } = parameters(s);
     const bottom = s.board.find((r) => r.includes(''));
     const ref = bottom?.includes('G') ? bottom.indexOf('') : -1;
@@ -327,7 +336,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     });
     cols.sort((a, b) => a.score - b.score || a.tie - b.tie);
     cols.forEach((c, i) => {
-      c.weight = center && (c.x < 2 || c.x > 7) ? 0 : Math.max(0, 10 + favor * (1 - i / 4.5));
+      const blocked = c.x === exclude || (center && (c.x < 2 || c.x > 7));
+      c.weight = blocked ? 0 : Math.max(0, 10 + favor * (1 - i / 4.5));
     });
     let value = C.random(s, 'hole') * cols.reduce((v, c) => v + c.weight, 0);
     return cols.find((c) => (value -= c.weight) < 0)?.x ?? (center ? 4 : 0);
@@ -344,7 +354,10 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       return r;
     }
     const p = parameters(s);
-    if (s.hole === null || rnd() < (first ? p.outer : p.inner)) {
+    if (s.distinctRowsLeft > 0) {
+      s.hole = chooseHole(s, s.hole);
+      s.distinctRowsLeft--;
+    } else if (s.hole === null || rnd() < (first ? p.outer : p.inner)) {
       if (s.ahead.length) {
         s.hole = s.ahead.shift();
         s.ahead.push(chooseHole(s));
@@ -393,19 +406,21 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     let count = 0;
     while (s.garbage.length && s.garbage[0].due <= s.frame && count < max) {
       const g = s.garbage[0];
-      const row = garbageRow(s, !g.started);
+      // During the rAS opening, a queued row can still be cancelled. Pick its hole on insertion.
+      const first = !g.started;
+      const row = s.distinctRowsLeft > 0 ? null : garbageRow(s, first);
       g.started = true;
       if (!--g.amount) s.garbage.shift();
       if (mod(s, 'ex')) pushGarbage(s, row);
       else {
-        s.rising.push({ row, group: g.group });
+        s.rising.push({ row, first, group: g.group });
         s.riseAt = Math.max(s.riseAt, s.frame + s.entryDelay);
       }
       count++;
     }
   }
   function addRed(s, amount, wait) {
-    s.garbage.push({ amount, due: s.frame + wait, started: false, group: ++s.groupId });
+    s.garbage.push({ amount, wait, due: s.frame + wait, started: false, group: ++s.groupId });
     s.grace = Math.min(18, s.grace + (has(s, 'rvl') ? Math.floor(amount / 3) : amount));
     s.hitAt = s.frame;
     s.stalePieces = 0;
@@ -823,9 +838,9 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       log(s, 'grace', [['grace', s.grace + 1, '− 1', s.grace]]);
     }
     if (s.frame % 15 === 0) {
-      const high = s.board.findLastIndex((r) => r.some(Boolean)) + 1 + red(s);
       s.weight = 3 + [10800, 18000, 25200].filter((v) => s.frame >= v).length;
-      if (!reversed(s) && !mod(s, 'ex') && high >= 16) s.weight -= 1.5;
+      // Targeting relief starts two rows earlier than the spawn warning.
+      if (!reversed(s) && !mod(s, 'ex') && stackHeight(s) >= s.rows - 4) s.weight -= 1.5;
       if (['rms', 'rdh', 'ras'].includes(s.mods[0])) s.weight -= Math.min(2.5, 0.5 * dugRows(s));
     }
     const stale = s.frame - s.staleTime;
@@ -874,7 +889,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       log(s, 'windup', [['red', old, '+ ' + part.amount, red(s)]]);
     }
     if (s.rising.length && s.riseAt <= s.frame && !s.frozen) {
-      pushGarbage(s, s.rising.shift().row);
+      const rising = s.rising.shift();
+      pushGarbage(s, rising.row ?? garbageRow(s, rising.first));
       s.riseAt = s.frame + s.entryDelay;
     }
     if (!s.dead && s.delay && --s.delay === 0) C.spawnAfterDelay(s);
@@ -891,9 +907,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       }
     }
     if (hits.length) receive(s, hits);
-    // Zero gravity freezes both automatic fall and lock delay, including on the ground.
-    // Manual drops have already been handled through the input queue.
-    if (!s.dead && !placed && !s.zeroGravity) {
+    if (!s.dead && !placed) {
       const p = parameters(s);
       if (C.gravity(s, p.g, p.lock)) place(s);
     }
@@ -915,6 +929,11 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         const entries = Object.entries(e.values);
         const steps = entries.map(([k, v]) => [k, s[k], '→', v]);
         Object.assign(s, structuredClone(e.values));
+        if ('next' in e.values) {
+          s.bagEnds = [];
+          s.extraNext = [];
+        }
+        if ('hold' in e.values) s.holdExtra = false;
         updateHyper(s);
         log(s, 'edit', steps, 'edit');
         break;
@@ -1002,6 +1021,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     parameters,
     red,
     redSegments,
+    redPackets,
+    inDanger,
     cellAlpha,
     simLimits,
     incomingRate,
