@@ -9,9 +9,34 @@
       !Object.keys(expertTracks).every(name => qp2Songs[name])) return;
 
   let music = null;
+  let cardPulse;
+  document.addEventListener('animationstart', event => {
+    if (event.animationName !== 'mod-throb') return;
+    cardPulse = event.target.getAnimations().find(a => a.animationName === 'mod-throb');
+  });
+  document.addEventListener('animationcancel', event => {
+    if (event.target === cardPulse?.effect.target && event.animationName === 'mod-throb') cardPulse = null;
+  });
+
   function createMusic() {
     const songs = new Map();
     return new class extends beepbox.Synth {
+      constructor() {
+        super();
+        const process = this.audioProcessCallback;
+        this.audioProcessCallback = event => {
+          // The playhead still points at the start of this upcoming audio buffer.
+          if (cardPulse && this.playing && this.current === 'Home') {
+            const period = cardPulse.effect.getTiming().duration;
+            const beats = (this.playhead * this.song.beatsPerBar) % 4;
+            const audible = beats * period / 4 - (event.playbackTime - this.audioCtx.currentTime) * 1000;
+            const drift = audible - cardPulse.currentTime;
+            const offset = drift - Math.round(drift / period) * period;
+            if (Math.abs(offset) > 30) cardPulse.currentTime = (audible + period) % period;
+          }
+          process(event);
+        };
+      }
       select(name) {
         if (!songs.has(name)) songs.set(name, new beepbox.Song(qp2Songs[name]));
         // Home temporarily interrupts the game, including any pending bar-line change.
@@ -125,6 +150,9 @@
   }
   function updateMusicButton() {
     const on = !!music?.playing;
+    const homePlaying = on && music.current === 'Home';
+    document.documentElement.classList.toggle('home-playing', homePlaying);
+    if (!homePlaying) cardPulse = null;
     musicVolume.setAttribute('aria-label', t('Music volume', '音乐音量'));
     updateMusicTheme(on ? music.current : selectedMusic);
     musicButton.setAttribute('aria-pressed', String(on));

@@ -664,9 +664,9 @@
     .mod-card.is-back .mod-card-front,
     .mod-card.is-back .mod-card-front-glow { opacity: 0; visibility: hidden; }
     .mod-card.is-back .mod-card-back { opacity: 1; visibility: visible; }
-    .mod-card.is-reversed:not(.is-back) .mod-card-front-glow {
-      /* T 为秒；frac 取 [0,1) 小数；x = frac(2T/2.6087)；y = frac(2(T/2.6087 - .375))；opacity = max(.626-x, .626-y, 0) */
-      animation: mod-throb 1.30435s linear infinite;
+    :root.home-playing .mod-card.is-reversed:not(.is-back) .mod-card-front-glow {
+      /* Home: 107 BPM, 4/4. Beats 1 and 4 fall at 0% and 75%. */
+      animation: mod-throb calc(240s / 107) linear infinite;
     }
     @keyframes mod-throb {
       0% { opacity: .626; }
@@ -676,7 +676,7 @@
       100% { opacity: .376; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .mod-card.is-reversed:not(.is-back) .mod-card-front-glow { animation: none; opacity: .626; }
+      :root.home-playing .mod-card.is-reversed:not(.is-back) .mod-card-front-glow { animation: none; opacity: .626; }
     }
     @media (max-width: 900px) {
       .mod-info > .mod-detail { max-width: 800px; }
