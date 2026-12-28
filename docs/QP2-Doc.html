@@ -2696,11 +2696,19 @@
           <h3>${t('Timing and Exit', '计时与退出')}</h3>
           <p>${t('The timer shows elapsed time, floor splits and differences from your personal best. Reaching F10 in Hyperspeed completes the speedrun.', '显示局内时间、各层用时及与个人纪录的分段差。保持速通状态到达 F10 即完成速通。')}</p>
           <p>${t('Maintaining Hyperspeed requires ', '维持速通需要 ')}${rankLabel(7, 'orange', '橙色')}${t('. Dropping to ', '，掉到 ')}${rankLabel(6)}${t(' ends it, but you can re-enter if you meet the requirements.', ' 时会退出速通，不过满足条件可以重新进入。')}</p>`, `
-          <h3>${t('Tips', '攻略')}</h3>
+          <h3>${t('Tips: Entering Hyperspeed', '攻略：进入速通')}</h3>
           <p>${t('If you can’t reach Hyperspeed on raw skill and have to rely on Surge Attack, you can conclude these from the diagram in the earlier Rank Skipping section:', '如果你靠硬实力无法打进速通，不得不用 Surge，那么可以从前文跳级章节的图像中总结出：')}</p>
           <ul class="hyperspeed-tips">
             <li>${t('Deliberately stall until you demote, then immediately break B2B. At that point, only 70 Surge Attack is needed to almost guarantee entry into Hyperspeed (if you ignore timing, you need 80 or even 90).', '故意拖延到掉级后再立刻断 B2B，此时只需要 70 点 Surge 就能几乎保证进入速通（不管时机就需要 80 甚至 90）。')}</li>
             <li>${t('With a solid foundation, 60 is enough to get you to the door. Then, during the 5-second <strong>protection window</strong>, cash in the resources you’ve saved up, such as a <strong>combo tower</strong>, and you’re in.', '如果有实力基础的话 60 就足够到门口，然后趁 5 秒<strong>保护时间</strong>内把提前攒好的<strong>连击楼</strong>等资源打出，就能进去了。')}</li>
+          </ul>
+          <h3>${t('Tips: Completing the Speedrun', '攻略：完成速通')}</h3>
+          <p>${t('If you can enter Hyperspeed but struggle to finish the run, use what you learned about promotion fatigue:', '如果你能进入速通但无法完成，那么可以从前文的升级疲劳机制中总结出：')}</p>
+          <ul class="hyperspeed-tips">
+            <li>${t('Build up an XP reserve. Take in more garbage and prepare combo towers and T-Spin slots without clearing them yet.', '首先应当多积累经验资源，多吃进垃圾行，主动构造连击塔、T-spin 槽不打出，作为经验储备。')}</li>
+            <li>${t('XP drain protection lowers the rate at which you need to earn XP. When you’re about to drop a rank, wait until just after the drop to clear lines and earn protection on the way back up. Aim to reach the threshold that reduces promotion fatigue so you can keep repeating the cycle.', '流失保护能够降低对经验获取速度的要求，所以在快掉级前可以故意等待，等到掉级后再消行从而吃到流失保护，同时也要尽可能冲到恢复升级疲劳的量，保证可持续。')}</li>
+            <li>${t('When you drop from Rank 8 to 7, clear lines immediately to get back to Rank 8. Rank 7 keeps you in Hyperspeed, but you can’t afford another drop to renew protection. Until you reach Rank 8, you have to offset the full drain of 2.8 XP/s. That takes 4 PPS with only Quads or 2 PPS with only T-Spin Doubles.', '注意推进器等级从 8 掉到 7 时必须立刻消除升级。虽然 7 级不会退出速通，但保持在 7 级意味着你无法再利用流失保护降低要求，必须硬抗 7 级的经验流失速度（−2.8 XP/s，对应 4 PPS 纯消四或者 2 PPS 纯 TSD）直到冲到 8 级。')}</li>
+            <li>${t('Repeat this cycle: bank XP opportunities, then as soon as you drop a rank, use them to reach at least the top of the XP bar’s slope, where promotion fatigue starts to recover.', '所以最终的目标就是，多储备经验资源，等到降级后立刻冲到至少能恢复升级疲劳的量（经验条斜坡顶），如此循环。')}</li>
           </ul>`);
         const heading = panel.querySelector('h2');
         const chars = [...heading.textContent];
