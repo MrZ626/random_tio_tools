@@ -47,7 +47,7 @@ Both switches start off and work independently during a run. Parameter changes t
 
 ## Simulation conventions
 
-- `controls.js` uses a bottom-up board, SRS kick offsets and a separate half-turn table. One placement per rule frame is allowed. A hard drop freezes the piece until that boundary. Key edges are ordered and held movement carries across spawns.
+- `controls.js` uses a bottom-up board, SRS kick offsets and a separate half-turn table. A hard drop locks and spawns on the same 600 Hz tick, except for the rMS clear delay. Each placement queues its own result for the next 60 Hz settlement. Key edges are ordered and held movement carries across spawns.
 - `rules.js` advances one 60 Hz frame every ten input ticks. It processes due garbage, simulated waves, pending events in input order, gravity/lock, simulated KOs, the booster and timers. Adjacent manual hits represent one attacker. The shortcut PC is a double and the shortcut quad uses column index 4. Actual clears determine their geometry from the board.
 - Network targeting is unknown and is not simulated. The independent bag, hole and rounding streams are local deterministic generators, not game seed or replay formats. The normal entry interval, clear bump and per-lock cap use configurable Lab defaults of 5 frames, 12 frames and 8 rows (`entryDelay`, `entryBump`, `cap`). Spawn, handling, garbage timing and unusual kick cases have not been verified against a live match.
 - Duo models a mirror partner on a single board. Both contributors award XP and height while active. Backfire is modeled as the mirrored half-attack. The revive toggle bypasses tasks, including during the no-revive fatigue phase. Event mods and matchmaking are outside scope.

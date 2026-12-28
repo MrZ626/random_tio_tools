@@ -93,7 +93,6 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       keys: {},
       dir: 0,
       shiftAt: 0,
-      frozen: false,
       edges: [],
       pending: [],
       delay: 0,
@@ -738,10 +737,19 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     log(s, name, steps, source);
   }
 
-  function place(s) {
+  function place(s, deferSettlement = false) {
     const fact = C.lock(s);
-    s.frozen = false;
     s.pieces++;
+    // Hard drops need the next piece now. Queue only immutable placement facts,
+    // never a later request to lock whichever piece happens to be active.
+    if (deferSettlement) s.pending.push({ action: 'lock', fact });
+    else settlePlacement(s, fact);
+    if (has(s, 'rms') && fact.lines) {
+      s.delay = 70;
+      s.delayStart = s.tick;
+    } else C.spawn(s);
+  }
+  function settlePlacement(s, fact) {
     if (++s.stalePieces >= 75) {
       streak(s, 5, 'stale');
       s.stalePieces = 0;
@@ -763,14 +771,10 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     }
     if (!fact.lines) rise(s);
     if (fact.lines) s.riseAt = Math.max(s.riseAt, s.frame + s.entryBump);
-    if (has(s, 'rms') && fact.lines) {
-      s.delay = 70;
-      s.delayStart = s.tick;
-    } else C.spawn(s);
   }
   function action(s, e) {
     const a = e.action;
-    if (a === 'lock') return place(s);
+    if (a === 'lock') return settlePlacement(s, e.fact);
     if (eventNames[a]) {
       const [lines, kind, type] = eventNames[a];
       return settle(s, { lines, kind, type, pc: a === 'pc', col: e.col ?? 4 }, a, 'quick');
@@ -889,12 +893,12 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       addRed(s, part.amount, part.wait);
       log(s, 'windup', [['red', old, '+ ' + part.amount, red(s)]]);
     }
-    if (s.rising.length && s.riseAt <= s.frame && !s.frozen) {
+    if (s.rising.length && s.riseAt <= s.frame && !s.pending.some(e => e.action === 'lock')) {
       const rising = s.rising.shift();
       pushGarbage(s, rising.row ?? garbageRow(s, rising.first));
       s.riseAt = s.frame + s.entryDelay;
     }
-    if (!s.dead && s.delay && --s.delay === 0) C.spawnAfterDelay(s);
+    if (!s.dead && s.delay && s.frame > Math.ceil(s.delayStart / 10) && --s.delay === 0) C.spawnAfterDelay(s);
     if (!s.dead && s.sim.battle) simulateBattle(s);
     const hits = [];
     let placed = false;
@@ -983,8 +987,6 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         s.delay = 0;
         s.dead = false;
         s.lastPlacementCleared = false;
-        s.frozen = false;
-        s.pending = s.pending.filter((v) => v.action !== 'lock');
         if (!s.piece) C.spawn(s);
         log(s, 'continue');
         break;
@@ -998,7 +1000,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     if (s.tick % 10 === 0) s.frame++;
     for (const e of s.edges) {
       if (e.action === 'key') {
-        C.edge(s, e.key, e.down);
+        if (C.edge(s, e.key, e.down)) place(s, true);
         log(s, e.key, [['tick', s.tick, e.down ? '↓' : '↑', e.sequence]], 'input');
         if (s.dead) break;
       } else s.pending.push(e);

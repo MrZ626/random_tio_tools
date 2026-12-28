@@ -830,7 +830,7 @@ globalThis.createQP2Lab = ({
             : 'ready';
     const blocked = !!(s.dead || replay || batching);
     const modsLocked = !session.canChangeMods;
-    const key = [state, blocked, modsLocked, painting, s.mods.join(','), s.frozen, s.researchMode,
+    const key = [state, blocked, modsLocked, painting, s.mods.join(','), s.researchMode,
       s.sim.battle, s.sim.autoKO, s.allyDown, running, batching, active].join('|');
     if (key !== controlsKey) {
       controlsKey = key;
@@ -850,7 +850,7 @@ globalThis.createQP2Lab = ({
       }
       for (const input of panel.querySelectorAll('.lab-sim input')) input.disabled = blocked;
       control('ally').disabled = !ally || blocked;
-      control('edit').disabled = control('paint').disabled = blocked || s.frozen;
+      control('edit').disabled = control('paint').disabled = blocked;
       control('addB2b').disabled = blocked || s.mods.includes('rdh');
     }
     for (const input of panel.querySelectorAll('.lab-sim input')) {

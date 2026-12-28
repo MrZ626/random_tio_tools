@@ -120,7 +120,7 @@ test('IN and rIN fade each lock in 200 ticks, only IN pulses for one second ever
     s.garbage = [];
     advance(s, 600);
     key(s, 'hard');
-    frame(s);
+    stepTick(s);
     assert.equal(s.board[0][4], 'O');
     const alpha = () => R.cellAlpha(s, 4, 0);
     near(alpha(), 1);
@@ -252,7 +252,7 @@ test('an obstructed hold ends immediately, before other keys on the same tick', 
   stepTick(s);
   assert.ok(s.dead);
   assert.deepEqual(s.piece, C.spawnPiece('O', 20));
-  assert.equal(s.frozen, false);
+  assert.equal(s.pieces, 0);
 });
 function ceilingClear(s) {
   s.board[18][3] = 'G';
@@ -658,22 +658,45 @@ test('altitude slows at the floor and the bonus release is capped', () => {
   frame(ex);
   assert.equal(ex.height, 50);
 });
-test('hard drop freezes the landing, hold and second drop cannot rewrite it', () => {
-  const s = create({ current: 'I' }),
-    next = s.next.slice();
+test('zero ARE locks and spawns on the hard drop tick, before the next input', () => {
+  const s = create({ current: 'I', next: [...'OTJL'] });
   key(s, 'hard');
+  stepTick(s);
+  assert.equal(s.frame, 0);
+  assert.equal(s.pieces, 1);
+  assert.equal(s.board[0].slice(3, 7).join(''), 'IIII');
+  assert.deepEqual(s.piece, C.spawnPiece('O', s.rows));
   key(s, 'left');
+  stepTick(s);
+  assert.equal(s.piece.x, C.spawnPiece('O', s.rows).x - 1);
   key(s, 'hold');
   key(s, 'hard', false);
   key(s, 'hard');
-  advance(s, 9);
-  assert.equal(s.piece.y, -2);
-  assert.equal(s.piece.x, 3);
-  assert.equal(s.pieces, 0);
   stepTick(s);
-  assert.equal(s.pieces, 1);
-  assert.equal(s.piece.type, next[0]);
-  assert.equal(s.hold, '');
+  assert.equal(s.hold, 'O');
+  assert.equal(s.pieces, 2);
+  assert.equal(s.piece.type, 'J');
+  frame(s);
+  assert.equal(s.pieces, 2);
+  assert.equal(s.piece.type, 'J');
+});
+test('same-tick hard drops queue distinct facts and replay without locking the new piece', () => {
+  const a = new Session(R);
+  a.reset({ current: 'I', next: [...'OTJ'] });
+  prepareClear(a.s);
+  for (const down of [true, false, true]) a.command({ action: 'key', key: 'hard', down });
+  a.advance(1);
+  assert.equal(a.s.piece.type, 'T');
+  assert.deepEqual(a.s.pending.map(e => [e.fact.type, e.fact.lines]), [['I', 1], ['O', 0]]);
+  assert.equal(a.s.log.some(e => e.source === 'board'), false);
+  a.save('between');
+  a.advance(9);
+  assert.equal(a.s.log.filter(e => e.source === 'board').length, 2);
+  assert.equal(a.s.pieces, 2);
+  const expected = structuredClone(a.s);
+  a.load('between');
+  a.advance(9);
+  assert.deepEqual(a.s, expected);
 });
 test('DAS, ARR=0, opposition, soft drop, hold lock, wall kick', () => {
   const s = create({ config: { ...C.defaults, das: 3, arr: 0, soft: 0 }, current: 'T' });
@@ -1138,7 +1161,7 @@ test('rAS penalty alone is safe. A blocked spawn stops fast forward and clearing
   a.command({ action: 'key', key: 'hard', down: true });
   a.advance(600);
   assert.equal(a.running, false);
-  assert.equal(a.s.tick, 20);
+  assert.equal(a.s.tick, 11);
   const before = structuredClone(a.s);
   a.command({ action: 'continue' });
   assert.equal(a.s.dead, false);

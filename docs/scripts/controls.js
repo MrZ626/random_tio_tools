@@ -365,7 +365,7 @@ globalThis.QPControls = (() => {
     if (down === !!keys[key]) return;
     if (down) keys[key] = s.tick;
     else delete keys[key];
-    const active = s.piece && !s.frozen;
+    const active = s.piece;
     if (key === 'left' || key === 'right') {
       const dir = key === 'left' ? -1 : 1;
       const was = s.dir;
@@ -383,13 +383,12 @@ globalThis.QPControls = (() => {
         const target = landing(s);
         if (target.y !== s.piece.y) target.kick = -1;
         s.piece = target;
-        s.frozen = true;
-        s.pending.push({ action: 'lock' });
+        return true; // Commit this hard drop before processing the next input edge.
       }
     }
   }
   function repeat(s) {
-    if (!s.piece || s.frozen) return;
+    if (!s.piece) return;
     const { arr, soft } = s.config;
     if (s.dir && s.tick >= s.shiftAt) {
       if (shift(s, arr === 0) && arr > 0) s.shiftAt = s.tick + arr;
