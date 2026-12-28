@@ -156,5 +156,5 @@
   syncMusic(musicHome);
   musicControl.hidden = false;
 })({ t, floors, getMusicState: () => lab?.musicState(), getExpert: () => booster.expert,
-  isTowerTop: () => location.hash.split('/')[0] === '#tower' && floorAt(altitude) === 9,
-  isBoosterHyper: () => location.hash.split('/')[0] === '#multiplier' && booster.hyper });
+  isTowerTop: () => floorAt(altitude) === 9,
+  isBoosterHyper: () => booster.hyper });

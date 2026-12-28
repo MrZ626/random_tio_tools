@@ -312,10 +312,6 @@ globalThis.createQP2Lab = ({
             </div>
             <div class="lab-mods" role="group" aria-label="${L('mods')}">
               <div id="lab-modgrid" style="--hold-time:${reverseHoldMs}ms"></div>
-              <div class="lab-row">
-                <span id="lab-mod-hint">${t(`Hold for reverse Mod`, `长按激活逆位 Mod`)}</span>
-                ${btn('clearMods', t('Clear', '清除'), 'plain')}
-              </div>
             </div>
             <div class="lab-rail">
               <span class="lab-caption">NEXT</span>
@@ -664,7 +660,7 @@ globalThis.createQP2Lab = ({
       .map((code) => {
         const key = s.mods.includes('r' + code) ? 'r' + code : code,
           name = modName(key);
-        return `<button type="button" data-mod="${key}" aria-describedby="lab-mod-hint" aria-pressed="${s.mods.includes(key)}" aria-label="${modLabel(key)} · ${escape(name)}">${modIcon(key)}${modLabel(key)}</button>`;
+        return `<button type="button" data-mod="${key}" aria-pressed="${s.mods.includes(key)}" aria-label="${modLabel(key)} · ${escape(name)}">${modIcon(key)}${modLabel(key)}</button>`;
       })
       .join('');
     const icons = el('active-mods');
@@ -847,7 +843,7 @@ globalThis.createQP2Lab = ({
       for (const b of panel.querySelectorAll('.lab-quick button')) b.disabled = blocked;
       $('.lab-mods').hidden = modsLocked || painting;
       el('active-mods').hidden = !modsLocked || !s.mods.length;
-      if (control('clearMods').disabled !== modsLocked) updateModLock();
+      updateModLock();
       for (const k of ['research', 'battle', 'autoKO']) {
         control(k).disabled = blocked;
         control(k).setAttribute(k === 'research' ? 'aria-pressed' : 'aria-checked', String(k === 'research' ? s.researchMode : s.sim[k]));
@@ -1243,18 +1239,15 @@ globalThis.createQP2Lab = ({
   function chooseMod(mod, focus) {
     if (!session.canChangeMods) return;
     const current = session.s.mods;
-    let mods = [];
-    if (mod) {
-      if (current.includes(mod)) mods = current.filter(m => m !== mod);
-      else mods = mod.startsWith('r') || current[0]?.startsWith('r') ? [mod] : [...current, mod];
-    }
-    if (current.join() === mods.join() || !confirmChange()) return;
+    if (!confirmChange()) return;
+    const mods = current.includes(mod) ? current.filter(m => m !== mod)
+      : mod.startsWith('r') || current[0]?.startsWith('r') ? [mod] : [...current, mod];
     session.changeMods(mods);
     refresh();
-    if (mod?.startsWith('r') && mods.includes(mod)) {
+    if (mod.startsWith('r') && mods.includes(mod)) {
       el('modgrid').querySelector('[aria-pressed="true"]').classList.add('stamping');
     }
-    if (focus && mod) el('modgrid').children[codes.indexOf(mod.replace(/^r/, ''))].focus({ preventScroll: true });
+    if (focus) el('modgrid').children[codes.indexOf(mod.replace(/^r/, ''))].focus({ preventScroll: true });
   }
   function bindModPress() {
     const grid = el('modgrid');
@@ -1314,7 +1307,7 @@ globalThis.createQP2Lab = ({
       paintMode(true);
       return;
     }
-    if (mod || id === 'clearMods') return chooseMod(mod, !e.detail);
+    if (mod) return chooseMod(mod, !e.detail);
     const name = el('slots').value;
     const input = (k) => $('[name="' + k + '"]');
     if (id === 'play') return play();

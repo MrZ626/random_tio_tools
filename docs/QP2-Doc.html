@@ -62,6 +62,11 @@
       position: absolute; inset: 0; margin: auto; width: 55.2px; height: 55.2px; opacity: .18; pointer-events: none;
     }
     #chapters > a > span { position: relative; text-align: center; }
+    #chapters > a.reversed-label > span { white-space: pre-line; }
+    @media (max-width: 440px) {
+      #chapters > a.reversed-label > span { font-size: min(1em, 3.3vw); }
+      #chapters:lang(en) > a.reversed-label > span { font-size: min(1em, 2.65vw); }
+    }
     #chapters:lang(en) > a { flex-basis: 94px; font-size: 12px; text-transform: uppercase; font-family: 'Arial Narrow', 'Liberation Sans Narrow', system-ui, sans-serif; }
     #chapters:lang(en) > a[href="#cancellation"] > span { white-space: normal; width: min-content; }
     #chapters > a:is([aria-selected="true"], :hover, :focus-visible) { border-top-color: white; background-color: #fff2; outline-color: white; }
@@ -202,7 +207,6 @@
     .book-people { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; margin-top: auto; font-size: 12px; }
     .book-people div { display: flex; align-items: baseline; gap: 7px; }
     .book-people span { color: #e6ad99; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
-    .book-people strong { color: #fff8ef; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
     .book-tower {
       position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; width: 63%;
       margin: 0; padding: 0; overflow: hidden; pointer-events: none;
@@ -311,7 +315,7 @@
     code, .number { font: 500 13px/1.6 ui-monospace, Consolas, monospace; color: #ffded0; }
     code { background: hsl(from #491810 var(--reverse-hue, h) s l); padding: 2px 5px; border-radius: 4px; }
     .box code { background-color: var(--fg); }
-    .metrics div, .mod-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .metrics div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     input[type="range"] { width: 100%; margin: 15px 0 10px; accent-color: var(--accent); }
     :is(.rex-calc-control, .windup-calc-height) input[type="range"] {
       appearance: none; height: 20px; padding: 0; border: 0;
@@ -557,16 +561,26 @@
       .booster [data-xp] { font-size: 13px; }
       .booster-charge .release-xp { padding: 6px 8px; font-size: 13px; gap: 5px; }
     }
+    #chapters > a[href="#mods"] { user-select: none; -webkit-touch-callout: none; touch-action: manipulation; -webkit-user-drag: none; }
+    @keyframes lab-reverse-spin { to { transform: rotate(720deg) scale(1.3); } }
+    @keyframes lab-reverse-stamp { from { transform: scale(1.5); } to { transform: scale(1); } }
+    #chapters > a.reversing > span, #lab-modgrid .reversing img {
+      animation: lab-reverse-spin calc(var(--hold-time) - 150ms) cubic-bezier(.333, 0, .667, .333) 150ms forwards;
+    }
+    #chapters > a.stamping > span, #lab-modgrid .stamping img { animation: lab-reverse-stamp 150ms ease-in; }
+    #chapters > a:is(.reversing, .stamping) > span, #lab-modgrid :is(.reversing, .stamping) img { position: relative; z-index: 1; }
+    @media (prefers-reduced-motion: reduce) {
+      #chapters > a:is(.reversing, .stamping) > span, #lab-modgrid :is(.reversing, .stamping) img { animation: none; }
+      #chapters > a.reversing, #lab-modgrid .reversing { outline: 2px solid var(--accent-text); }
+    }
     .mod-nav { margin-top: -6px; }
-    .mod-nav [role="tablist"] { flex: 1; gap: 5px; }
+    .mod-nav [role="tablist"] { gap: 5px; }
     .mod-nav [role="tab"] { border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
     .mod-nav [role="tab"]:hover { background: var(--fg); border-color: var(--button-line, #aa4b32); }
     .mod-nav [role="tab"][aria-selected="true"] {
       border-color: hsl(from #ae5035 var(--reverse-hue, h) s l);
       background: hsl(from #732511 var(--reverse-hue, h) s l);
     }
-    .mod-nav button { white-space: nowrap; font-size: 13px; }
-    .mod-nav button[aria-pressed="true"] { background: #cf0095; border-color: var(--accent-text); color: white; }
     .mod-icon { width: 18px; height: 18px; flex: 0 0 auto; object-fit: contain; }
     .warning { text-align: center; max-width: 520px; margin: 48px auto; padding: 30px 22px; }
     .warning svg { width: 34px; height: 34px; color: #ffda91; margin-bottom: 10px; }
@@ -574,7 +588,7 @@
     .warning button { margin: 22px 4px 0; }
     .warning .reveal { background: var(--accent); color: #ffffff; border-color: transparent; font-weight: 600; }
     .warning .reveal:hover { background: hsl(from #972e15 var(--reverse-hue, h) s l); }
-    .mod-note { margin: 10px 0 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .mod-info { margin-top: 20px; }
     .mod-intro { max-width: 800px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
     .mod-info > :not(.warning) { max-width: 800px; }
     .mod-info > h2 { margin-bottom: 4px; }
@@ -679,8 +693,6 @@
       .columns { grid-template-columns: 1fr; gap: 20px; }
       .box { padding: 16px; }
       th, td { padding: 8px 6px; }
-      .mod-nav { gap: 6px; }
-      .mod-nav button { padding-inline: 9px; }
       .warning { margin: 24px auto; }
     }
     @media (max-width: 1104px) {
@@ -690,7 +702,6 @@
       #chapters:lang(zh) > a { font-size: clamp(12px, 2.9vw, 19.5px); }
       .mod-nav [role="tablist"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; }
       .mod-nav [role="tab"] { padding-inline: 2px; min-width: 0; }
-      .mod-nav button { align-self: stretch; }
     }
     @media (max-width: 620px) {
       #chapters { margin-inline: -16px; }
@@ -698,11 +709,6 @@
       #chapters:lang(en) > a { font-size: clamp(10px, 2vw, 12px); }
       #chapters:lang(en) > a > span { white-space: normal; }
       .mod-nav [role="tab"] { flex-direction: column; gap: 1px; font-size: 11px; padding: 3px 0; }
-      .mod-nav button { padding-inline: 4px; white-space: normal; font-size: 12px; }
-    }
-    @media (max-width: 420px) {
-      .mod-nav { flex-direction: column; align-items: stretch; }
-      .mod-nav button { padding-block: 4px; }
     }
   </style>
 </head>
@@ -883,17 +889,11 @@
         <div role="tablist" aria-label="${t('Mod type', 'Mod 类型')}">
           ${codes.map(key => `<a role="tab" href="#mods/${key}">${label(key)}</a>`).join('')}
         </div>
-        <button aria-pressed="${reversed}">⇅ ${t('Reversed', '逆位')}</button>
       </div>
-      <p class="note mod-note">${t('<strong>Upright Mods</strong> can be combined. <strong>Reversed Mods</strong> must be played alone.', '<strong>正位 Mod</strong> 可组合，<strong>逆位 Mod</strong> 只能单独开启')}</p>
       <div class="mod-info" role="tabpanel" id="mod-info"></div>`;
       const list = panel.querySelector('[role="tablist"]');
       const info = panel.querySelector('.mod-info');
       selectTab(list, list.children[codes.indexOf(code)], info);
-      panel.querySelector('button').onclick = () => {
-        const other = reversed ? code.slice(1) : 'r' + code;
-        location.hash = 'mods/' + other;
-      };
       if (reversed && showWarning(info, 'reversed-mods')) return;
       if (code === overview) {
         info.innerHTML = getModOverview(reversed);
@@ -1099,7 +1099,11 @@
         const gated = ['hyperspeed', 'cancellation'].includes(chapter);
         if (!gated || !showWarning(panel, chapter)) pages[chapter](panel);
       }
-      setReversedTheme(chapter !== 'lab' && lastModCode.startsWith('r'));
+      const reversedMods = lastModCode.startsWith('r');
+      modsTab.classList.toggle('reversed-label', reversedMods);
+      modsTab.querySelector('span').textContent = reversedMods
+        ? t('REVERSED\nMODS', '逆位Mod') : t(modsTab.dataset.en, modsTab.dataset.zh);
+      setReversedTheme(chapter !== 'lab' && reversedMods);
       syncMusic(chapter !== 'lab');
     }
 
@@ -1119,11 +1123,57 @@
     });
     window.addEventListener('hashchange', () => { window.scrollTo(0, 0); showChapter(); });
 
-    tabs.find(tab => tab.hash === '#mods').addEventListener('click', event => {
+    const modsTab = tabs.find(tab => tab.hash === '#mods');
+    const holdMs = 600;
+    modsTab.style.setProperty('--hold-time', holdMs + 'ms');
+    let modHold, heldKey, reversedByHold = false;
+    function openMods(reverse) {
+      const code = lastModCode.replace(/^r/, '');
+      location.hash = '#mods/' + (reverse ? 'r' : '') + code;
+    }
+    function cancelModHold() {
+      clearTimeout(modHold);
+      heldKey = null;
+      modsTab.classList.remove('reversing');
+    }
+    function startModHold(key) {
+      cancelModHold();
+      heldKey = key;
+      reversedByHold = false;
+      modsTab.classList.remove('stamping');
+      modsTab.classList.add('reversing');
+      modHold = setTimeout(() => {
+        reversedByHold = true;
+        modsTab.classList.replace('reversing', 'stamping');
+        openMods(true);
+      }, holdMs);
+    }
+    modsTab.addEventListener('pointerdown', e => {
+      if (e.isPrimary && !e.button && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) startModHold(e.pointerId);
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
+      modsTab.addEventListener(type, e => { if (heldKey === e.pointerId) cancelModHold(); });
+    }
+    modsTab.addEventListener('contextmenu', e => { if (heldKey != null || reversedByHold) e.preventDefault(); });
+    modsTab.addEventListener('keydown', e => {
+      if (![' ', 'Enter'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) startModHold(e.key);
+    });
+    modsTab.addEventListener('keyup', e => {
+      if (heldKey !== e.key) return;
+      cancelModHold();
+      if (!reversedByHold) openMods(false);
+      reversedByHold = false;
+    });
+    modsTab.addEventListener('blur', cancelModHold);
+    window.addEventListener('blur', cancelModHold);
+    modsTab.addEventListener('click', event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
-      const target = '#mods/' + lastModCode;
-      if (location.hash !== target) location.hash = target;
+      if (!reversedByHold || event.detail === 0) openMods(false);
+      reversedByHold = false;
     });
 
     function setLanguage(next) {
@@ -1230,10 +1280,11 @@
     const duoPlans = ["F", "F F", "F F F", "F F E", "F E E", "E E E", "E E D", "E D D", "D D D", "D D C", "D C C", "C C C", "C C B", "C B B", "B B B", "B B A", "A B A"];
 
     function getModOverview(reversed) {
+      if (reversed) return `<h2 tabindex="-1">${t('Reversed Mod Overview', '逆位 Mod 总览')}</h2>${reversedOverview()}`;
       const intro = t('<strong>Mods</strong> are optional difficulty modifiers that can be enabled before the game starts to actively increase difficulty. They generally only make the game harder, but climbing to certain altitudes with a Mod (or a specific combination of Mods) enabled can earn achievements. There are 9 permanent Mods in total.', '<strong>Mod</strong> 是在游戏开始前可选开启的主动增加游戏难度的规则包，大体上只会提升难度，但是开启Mod（或特定的Mod组合）后爬到特定高度可以获取成就，常驻Mod总共有 9 个。');
       return `<h2 tabindex="-1">${t('Mod Overview', 'Mod 总览')}</h2>
         <p class="mod-intro">${intro}</p>
-        ${reversed ? reversedOverview() : modCombinations()}`;
+        ${modCombinations()}`;
     }
 
     function modCombinations() {
