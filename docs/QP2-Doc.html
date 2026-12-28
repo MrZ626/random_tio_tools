@@ -1794,8 +1794,12 @@
       // The simulator climbs 1 m per 240 ticks, independently of the tower slider.
       const floor = floorAt(booster.climbTicks / 240);
       const minimum = booster.hyper ? 7 : hyperEntryRank[floor];
-      booster.hyper = floor >= 0 && floor < 9 && minimum !== undefined &&
+      const hyper = floor >= 0 && floor < 9 && minimum !== undefined &&
         Number.isFinite(booster.rank) && Math.floor(booster.rank) >= minimum;
+      if (hyper !== booster.hyper) {
+        booster.hyper = hyper;
+        musicPlayer?.applyTrackMix();
+      }
     }
 
     // All XP gained since the previous frame is settled together, after drain.
@@ -2168,6 +2172,7 @@
         stopCharging();
         Object.assign(b, initialBooster, { rank, expert: b.expert });
         updateHyperspeed();
+        musicPlayer?.applyTrackMix();
         setCharge(0);
         setPlaying(false);
       }

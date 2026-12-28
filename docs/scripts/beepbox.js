@@ -1,7 +1,7 @@
 'use strict';
 
 // Deferred until the guide, synthesizer and projects are available.
-(function ({ t, floors, getMusicState, getExpert, isTowerTop }) {
+(function ({ t, floors, getMusicState, getExpert, isTowerTop, isBoosterHyper }) {
   // One-based BeepBox channel numbers.
   const expertTracks = { Home:[6], F0:[7], F1:[7], F2:[6], F3:[7], F4:[7], F5:[8],
     F6:[8], F7:[9], F8:[8], F9:[6], F10:[8], HYPER:[7,8] };
@@ -41,8 +41,15 @@
       }
       applyTrackMix() {
         if (this.current === 'Home') {
+          const channels = this.song.channels;
+          // Home v2 inserts the Hyperspeed pair before the four percussion tracks.
+          if (channels.length === 13) {
+            const hyper = isBoosterHyper();
+            channels[2].muted = channels[4].muted = hyper;
+            channels[7].muted = channels[8].muted = !hyper;
+          }
           const mute = isTowerTop();
-          for (const channel of this.song.channels.slice(-4)) channel.muted = mute;
+          for (const channel of channels.slice(-4)) channel.muted = mute;
         }
         const expert = this.current === 'Home' ? getExpert() : getMusicState()?.expert;
         for (const n of expertTracks[this.current]) this.song.channels[n - 1].muted = !expert;
@@ -99,10 +106,11 @@
   let lastVolume = 62;
   let selectedMusic = 'Home';
   function updateMusicTheme(name) {
-    if (musicButton.dataset.song === name) return;
+    const rainbow = name === 'HYPER' || (name === 'Home' && isBoosterHyper());
+    if (musicButton.dataset.song === name && musicControl.classList.contains('hyper') === rainbow) return;
     musicButton.dataset.song = name;
-    musicControl.classList.toggle('hyper', name === 'HYPER');
-    if (name === 'HYPER') musicControl.style.removeProperty('--music-color');
+    musicControl.classList.toggle('hyper', rainbow);
+    if (rainbow) musicControl.style.removeProperty('--music-color');
     else {
       const floor = name === 'Home' ? floors.length : Math.max(1, Number(name.slice(1)));
       musicControl.style.setProperty('--music-color', floors[floor - 1][4]);
@@ -117,7 +125,7 @@
   function updateMusicButton() {
     const on = !!music?.playing;
     musicVolume.setAttribute('aria-label', t('Music volume', '音乐音量'));
-    if (!on) updateMusicTheme(selectedMusic);
+    updateMusicTheme(on ? music.current : selectedMusic);
     musicButton.setAttribute('aria-pressed', String(on));
     musicButton.setAttribute('aria-label', on ? t('Pause music', '暂停音乐') : music?.current === selectedMusic ? t('Resume music', '继续播放') : t('Play music', '播放音乐'));
   }
@@ -141,8 +149,12 @@
   musicButton.onclick = () => setMusicVolume(music?.playing ? 0 : lastVolume);
   musicVolume.oninput = () => setMusicVolume(musicVolume.valueAsNumber);
 
-  musicPlayer = { sync: syncMusic, applyTrackMix: () => music?.applyTrackMix() };
+  musicPlayer = { sync: syncMusic, applyTrackMix() {
+    music?.applyTrackMix();
+    updateMusicTheme(music?.playing ? music.current : selectedMusic);
+  } };
   syncMusic(musicHome);
   musicControl.hidden = false;
 })({ t, floors, getMusicState: () => lab?.musicState(), getExpert: () => booster.expert,
-  isTowerTop: () => location.hash.split('/')[0] === '#tower' && floorAt(altitude) === 9 });
+  isTowerTop: () => location.hash.split('/')[0] === '#tower' && floorAt(altitude) === 9,
+  isBoosterHyper: () => location.hash.split('/')[0] === '#multiplier' && booster.hyper });
