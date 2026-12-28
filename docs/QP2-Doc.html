@@ -26,33 +26,46 @@
       --accent: hsl(from var(--base-accent) var(--reverse-hue) s l);
       --line: hsl(from var(--base-line) var(--reverse-hue) s l);
     }
-    body { max-width: 1110px; margin: auto; padding: 28px 26px 36px; background: var(--bg); color: #fff7f2; font: 14px/1.5 system-ui, sans-serif; }
+    body { max-width: 1110px; margin: auto; padding: 0 26px calc(128px + env(safe-area-inset-bottom)); background: var(--bg); color: #fff7f2; font: 14px/1.5 system-ui, sans-serif; }
     a { color: inherit; text-decoration: none; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    header, .languages, [role="tab"] { display: flex; align-items: center; gap: 10px; }
-    header { margin-bottom: 18px; }
-    .logo { width: 35px; height: 35px; stroke: none; }
-    h1 { margin: 0; font-size: 20px; letter-spacing: -.6px; white-space: nowrap; }
-    small { margin-left: 4px; border-left: 1px solid var(--button-line, #aa4b32); padding-left: 14px; color: var(--muted); font-size: 12px; }
+    .mod-skin-defs { position: absolute; width: 0; height: 0; }
     .languages {
-      margin-left: auto; padding: 3px; gap: 2px; height: 36px; cursor: pointer;
-      border: 1px solid hsl(from #8c3826 var(--reverse-hue, h) s l); border-radius: 8px; background: var(--fg);
-      font: inherit; font-size: 13px; font-weight: 550; color: var(--muted);
+      width: var(--control-size); height: var(--control-size); padding: 0; cursor: pointer;
+      display: grid; place-items: center; border: 1px solid #ffffff50; border-radius: 50%;
+      background: #215bc4; color: #fff; box-shadow: 0 0 10px #0008;
     }
-    .languages:hover { border-color: var(--accent); }
-    .languages span { padding: 0 9px; line-height: 28px; border-radius: 5px; }
-    :root:lang(en) .languages span:lang(en),
-    :root:lang(zh) .languages span:lang(zh) { color: #ffffff; background: var(--accent); }
-    [role="tablist"] { display: flex; overflow-x: auto; scrollbar-width: thin; }
-    #chapters { position: sticky; top: 0; z-index: 1; background: var(--bg); box-shadow: inset 0 -1px var(--line); }
+    :root:lang(zh) .languages { background: #c62e33; }
+    .languages:hover { filter: brightness(1.15); }
+    .languages svg { width: 76%; height: 76%; stroke-width: 1.6; }
+    [role="tablist"] { display: flex; }
+    #chapters {
+      position: sticky; top: 0; z-index: 1;
+      background: linear-gradient(115deg, hsl(from #894637 var(--reverse-hue, h) s l),
+        hsl(from #712f33 var(--reverse-hue, h) s l) 55%, hsl(from #55212d var(--reverse-hue, h) s l)), var(--fg);
+    }
     [role="tab"] {
-      flex: 1 0 auto; justify-content: center; gap: 6px; padding: 14px 9px 12px;
+      display: flex; align-items: center; flex: 1 0 auto; justify-content: center; gap: 6px; padding: 14px 9px 12px;
       color: var(--muted); font-weight: 550; white-space: nowrap; border-bottom: 2px solid transparent;
     }
     [role="tab"]:focus-visible { outline-offset: -3px; }
     [role="tab"]:hover { color: white; background: #ffffff06; }
     [role="tab"][aria-selected="true"] { color: white; border-color: var(--accent); background: var(--accent); }
+    #chapters > a {
+      position: relative; flex: 1 0 90px; min-width: 0; min-height: clamp(64px, 8vh, 86px);
+      padding: 0 0 2px; border: 0; border-top: 2px solid transparent;
+      color: white; background: transparent; font-size: 19.5px; line-height: 1.15; font-weight: 800; cursor: pointer;
+      transition: border-color .1s, background-color .1s;
+    }
+    #chapters > a > svg {
+      position: absolute; inset: 0; margin: auto; width: 55.2px; height: 55.2px; opacity: .18; pointer-events: none;
+    }
+    #chapters > a > span { position: relative; text-align: center; }
+    #chapters:lang(en) > a { flex-basis: 94px; font-size: 12px; text-transform: uppercase; font-family: 'Arial Narrow', 'Liberation Sans Narrow', system-ui, sans-serif; }
+    #chapters:lang(en) > a[href="#cancellation"] > span { white-space: normal; width: min-content; }
+    #chapters > a:is([aria-selected="true"], :hover, :focus-visible) { border-top-color: white; background-color: #fff2; outline-color: white; }
+    #chapters > a:active { border-top-color: white; background-color: #fff5; transition-duration: .05s; }
     main { padding-top: 24px; line-height: 1.7; color: #ffe6dd; }
     h2, h3, h4, p, dl { margin: 0; }
     h2, h3, h4, strong { color: #fff7f2; }
@@ -129,9 +142,11 @@
     .book-in { display: flex; flex-direction: column; width: 37%; min-width: 0; }
     .book-top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; color: #ffdfd1; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; }
     .book-kicker { padding: 7px 14px; font-size: 13px; border: 1px solid #ffffff2b; border-radius: 999px; background: #ffffff08; }
-    .music-control {
+    .corner-controls {
+      --control-size: 44px; display: flex; align-items: flex-end; gap: 12px;
       position: fixed; z-index: 100; right: calc(22px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom));
     }
+    .music-control { position: relative; }
     .music-volume {
       position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, 10px); padding-bottom: 10px;
       visibility: hidden; opacity: 0; transition: opacity .16s, transform .16s, visibility .16s;
@@ -168,7 +183,7 @@
     @keyframes music-rainbow { to { --music-hue: 360deg; } }
     .music-control.hyper { --music-color: hsl(var(--music-hue) 100% 72%); animation: music-rainbow 1s linear infinite; }
     .book-music:is(:hover, :focus-visible) { outline: 2px solid #dacfff; outline-offset: 3px; }
-    @media (max-width: 520px) { .music-control { right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); } }
+    @media (max-width: 650px) { .corner-controls { --control-size: 36px; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); } }
     .book-hero { position: relative; z-index: 2; margin: 6px 0 14px; }
     .book-main { min-width: 0; padding: 12px 0 0; }
     .book-title {
@@ -183,10 +198,8 @@
       filter: drop-shadow(0 4px 18px #ffda9126);
     }
     .book-name { font-size: clamp(19px, 2.3vw, 27px); font-weight: 600; letter-spacing: .16em; color: #fff1e8; white-space: nowrap; }
-    .book-sub { display: flex; align-items: center; gap: 12px; margin: 10px 0 0; color: var(--accent-text); font-size: 11.5px; letter-spacing: .2em; text-transform: uppercase; }
-    .book-sub::before { content: ""; width: 34px; height: 1px; background: linear-gradient(90deg, #ffda91, transparent); }
-    .book-tagline { max-width: 34em; margin: 9px 0 0; color: #f5cec1; font-size: 12.5px; line-height: 1.6; text-wrap: balance; }
-    .book-people { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; margin-top: 16px; font-size: 12px; }
+    .book-tagline { max-width: 34em; margin: 28px 0 0; color: #f5cec1; font-size: 12.5px; line-height: 1.6; text-wrap: balance; }
+    .book-people { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; margin-top: auto; font-size: 12px; }
     .book-people div { display: flex; align-items: baseline; gap: 7px; }
     .book-people span { color: #e6ad99; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
     .book-people strong { color: #fff8ef; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
@@ -202,7 +215,7 @@
     .book-notes {
       position: relative; z-index: 2;
       display: grid; grid-template-columns: 1fr; gap: 9px;
-      margin-top: auto; padding: 12px 14px 11px;
+      margin-top: 12px; padding: 12px 14px 11px;
       border: 1px solid #ffffff17; border-radius: 8px;
       background: linear-gradient(180deg, #090817cf, #0908179c);
       box-shadow: inset 0 1px #ffffff0c;
@@ -661,10 +674,7 @@
       .mod-card { justify-self: center; width: 190px; margin: 4px 0 10px; }
     }
     @media (max-width: 760px) {
-      body { padding: 20px 16px 28px; }
-      header { margin-bottom: 12px; }
-      small { display: none; }
-      [role="tab"] { padding-inline: 13px; }
+      body { padding-inline: 16px; }
       main { padding-top: 20px; }
       .columns { grid-template-columns: 1fr; gap: 20px; }
       .box { padding: 16px; }
@@ -673,9 +683,26 @@
       .mod-nav button { padding-inline: 9px; }
       .warning { margin: 24px auto; }
     }
-    @media (max-width: 440px) {
-      header { gap: 7px; }
-      .logo { width: 30px; height: 30px; }
+    @media (max-width: 1104px) {
+      #chapters { flex-wrap: wrap; justify-content: center; }
+      #chapters > a, #chapters:lang(en) > a { flex: 0 0 calc(100% / 6); min-height: 50px; }
+      #chapters > a > svg { width: 42px; height: 42px; }
+      #chapters:lang(zh) > a { font-size: clamp(12px, 2.9vw, 19.5px); }
+      .mod-nav [role="tablist"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; }
+      .mod-nav [role="tab"] { padding-inline: 2px; min-width: 0; }
+      .mod-nav button { align-self: stretch; }
+    }
+    @media (max-width: 620px) {
+      #chapters { margin-inline: -16px; }
+      #chapters:lang(zh) > a { font-size: clamp(11px, 3.6vw, 18px); }
+      #chapters:lang(en) > a { font-size: clamp(10px, 2vw, 12px); }
+      #chapters:lang(en) > a > span { white-space: normal; }
+      .mod-nav [role="tab"] { flex-direction: column; gap: 1px; font-size: 11px; padding: 3px 0; }
+      .mod-nav button { padding-inline: 4px; white-space: normal; font-size: 12px; }
+    }
+    @media (max-width: 420px) {
+      .mod-nav { flex-direction: column; align-items: stretch; }
+      .mod-nav button { padding-block: 4px; }
     }
   </style>
 </head>
@@ -701,20 +728,6 @@
       <pattern id="mino-gray" patternUnits="userSpaceOnUse" width="96" height="96"><use href="#mino-atlas" x="-288" y="-96"/></pattern>
     </defs>
   </svg>
-  <header>
-    <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
-      <path fill="#B83A1B" stroke="#ff986d" stroke-width="1.3" d="M1 8Q10 6 18 11Q26 6 35 8V30Q26 28 18 33Q10 28 1 30Z"/>
-      <path fill="#ffe1cf" d="M3 4Q11 3 17.3 8V30Q11 25 3 26Z"/>
-      <path fill="#ffac89" d="M33 4Q25 3 18.7 8V30Q25 25 33 26Z"/>
-      <path stroke="#b83a1b" stroke-width="1.4" d="M6 10q4 0 8 2m-8 3q4 0 8 2m-8 3q3 0 5 1"/>
-      <path fill="#ffda91" stroke="#735137" stroke-width=".7" d="M24 5q3-1.4 6-1.4V19l-3-2.6-3 2.6Z"/>
-    </svg>
-    <h1>QP2 Doc</h1><small lang="en">Design &amp; Write By MrZ, Built By GPT-6.3-Astra</small>
-    <button class="languages" type="button">
-      <span lang="en">EN</span>
-      <span lang="zh-CN">中文</span>
-    </button>
-  </header>
 
   <div id="chapters" role="tablist" aria-label="Chapters">
     <a role="tab" href="#about" data-zh="关于">
@@ -763,12 +776,19 @@
     </a>
   </div>
   <main></main>
-  <div class="music-control" hidden>
-    <button type="button" class="book-music" aria-pressed="false"></button>
-    <div class="music-volume"><label>
-      <input id="music-volume" type="range" min="0" max="100" value="0" aria-orientation="vertical">
-      <span aria-hidden="true">0%</span>
-    </label></div>
+  <div class="corner-controls">
+    <button class="languages" type="button">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M10 3l1 2M3 7h15M6 7q2 7 10 10M15 7Q13 14 4 18M22 4 10 28M17 28l5.5-14L28 28M19 23h7"/>
+      </svg>
+    </button>
+    <div class="music-control" hidden>
+      <button type="button" class="book-music" aria-pressed="false"></button>
+      <div class="music-volume"><label>
+        <input id="music-volume" type="range" min="0" max="100" value="0" aria-orientation="vertical">
+        <span aria-hidden="true">0%</span>
+      </label></div>
+    </div>
   </div>
 
   <script>
@@ -795,17 +815,6 @@
       panel.setAttribute('aria-labelledby', selected.id);
     }
 
-    function revealSelectedTabs() {
-      // The chapter height can change the available width when a scrollbar appears.
-      for (const tab of document.querySelectorAll('[role="tab"][aria-selected="true"]')) {
-        const list = tab.parentElement;
-        const bounds = list.getBoundingClientRect();
-        const rect = tab.getBoundingClientRect();
-        if (rect.left < bounds.left) list.scrollLeft -= bounds.left - rect.left;
-        else if (rect.right > bounds.right) list.scrollLeft += rect.right - bounds.right;
-      }
-    }
-    window.addEventListener('resize', revealSelectedTabs);
 
     function showWarning(container, key) {
       const caution = key === 'cancellation';
@@ -1092,7 +1101,6 @@
       }
       setReversedTheme(chapter !== 'lab' && lastModCode.startsWith('r'));
       syncMusic(chapter !== 'lab');
-      revealSelectedTabs();
     }
 
     document.addEventListener('keydown', event => {
@@ -1123,7 +1131,10 @@
       document.documentElement.lang = lang;
       languages.setAttribute('aria-label', t('Switch to Chinese', '切换到英文'));
       tablist.setAttribute('aria-label', t('Chapters', '章节'));
-      for (const tab of tabs) tab.querySelector('span').textContent = t(tab.dataset.en, tab.dataset.zh);
+      for (const tab of tabs) {
+        const name = tab.dataset.en.replace(/^(Multi|Hyper)/, '$1\u200b');
+        tab.querySelector('span').textContent = t(name, tab.dataset.zh);
+      }
       showChapter();
     }
 
@@ -1945,7 +1956,7 @@
           <div class="boost-options">
             <label class="boost-expert"><input type="checkbox">${t('Expert', '专家')}${modIcon('ex')}</label>
             <form class="boost-inspect">
-              <label for="boost-start">${t('Jump to Rank', '跳级到 Lv')}</label>
+              <label for="boost-start">${t('Set Rank to', '跳转到 Lv')}</label>
               <input id="boost-start" type="number" min="1" max="99999" value="6500" required>
               <button type="submit">${t('Confirm', '确定')}</button>
             </form>
@@ -1980,6 +1991,11 @@
             <p>${t('This can produce the following situation:<br>On one frame, breaking B2B sends an enormous spike and grants a huge amount of XP, causing a promotion + Rank skip.<br>On the next frame, because the Rank skip did not consume XP, a large surplus remains, causing another promotion + Rank skip.<br>On the frame after that, the same thing repeats…', '也就是能出现这种情况：<br>某一帧 断B2B发出超大spike获得巨量经验，升级+跳级<br>下一帧 由于上一帧的跳级过程不消耗经验而有大量多余，再次升级+跳级<br>再下一帧 同理，……')}</p>
           </li>
         </ol>
+        <h3>${t('Rank Skip Chart', '等级跳跃图')}</h3>
+        <figure class="height-chart">
+          <a href="./rank_skip.png" target="_blank" rel="noopener"><img src="./rank_skip.png" width="1000" height="620" alt="${t('Rank after breaking B2B, by starting rank and XP gained', '断 B2B 后的等级，横轴为初始等级，纵轴为获得的经验')} "></a>
+          <figcaption>${t('This simulation shows how rank changes when breaking B2B grants a large amount of XP in one frame. Below the 20 px header, the 1000 × 600 data area starts at the top left. Each pixel to the right adds 0.01 to the starting rank (1.00–10.99). Every 3 pixels down add 1 XP (1–200).<br>Match the resulting rank to the colors in the header. Colors fade toward white as you approach the next rank: 2.0 is red, while 2.9 is pale red.', '这张图通过程序模拟不同初始等级下，断 B2B 在一帧内获得大量经验后的等级变化。除去顶部 20px 的列标题，数据区域为 1000 × 600，左上角为原点。横轴每 1px 对应 0.01 级（1.00～10.99），纵轴每 3px 对应 1 点经验（1～200）。<br>颜色表示最终等级，可对照首行读取。颜色越接近白色，表示越接近下一级，例如 2.0 为红色，2.9 为发白的红色。')}</figcaption>
+        </figure>
       </div></div></div>`;
 
       const stage = panel.querySelector('.booster');
@@ -2184,17 +2200,16 @@
                   <span class="book-qp2">QP2</span>
                   <span class="book-name">${t('Rulebook', '规则文档')}</span>
                 </h2>
-                <p class="book-sub">${t('Interactive manual about climbing the Zenith Tower', '助你攀登天穹之塔的可交互手册')}</p>
                 <p class="book-tagline">${t('From the Hall of Beginnings to the Platform of The Gods.', '从初始大厅到神之境。')}</p>
-                <div class="book-people">
-                  <div><span>${t('Editor', '编者')}</span>MrZ</div>
-                  <div><span>${t('Build Tool', '构建工具')}</span>GPT-6.3-Astra</div>
-                </div>
               </div>
             </div>
             <figure class="book-tower">
               <img src="tower/f10.webp" width="640" height="640" alt="${t('Illustration of the tenth floor: the Platform of The Gods', '第十层“神之境”的插画')}">
             </figure>
+            <div class="book-people">
+              <div><span>${t('Editor', '编者')}</span>MrZ</div>
+              <div><span>${t('Build Tool', '构建工具')}</span>GPT-6.3-Astra</div>
+            </div>
             <div class="book-notes">
               <div class="book-note">
                 <h3>${t('About this document', '关于本文档')}</h3>
