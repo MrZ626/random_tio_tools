@@ -9,14 +9,32 @@
       !Object.keys(expertTracks).every(name => qp2Songs[name])) return;
 
   let music = null;
-  let cardPulse;
-  document.addEventListener('animationstart', event => {
-    if (event.animationName !== 'mod-throb') return;
-    cardPulse = event.target.getAnimations().find(a => a.animationName === 'mod-throb');
-  });
-  document.addEventListener('animationcancel', event => {
-    if (event.target === cardPulse?.effect.target && event.animationName === 'mod-throb') cardPulse = null;
-  });
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let glow, glowFrame;
+
+  function modGlowAlpha(beat) {
+    const phase = beat % 4;
+    return Math.max(0, 0.626 - (phase >= 3 ? phase - 3 : phase) / 4);
+  }
+
+  function drawCardGlow() {
+    const elapsed = music.audioCtx.currentTime - music.homeBeatZero;
+    glow.style.opacity = elapsed >= 0 ? modGlowAlpha(elapsed * music.song.tempo / 60) : 0;
+    glowFrame = requestAnimationFrame(drawCardGlow);
+  }
+
+  function syncCardGlow() {
+    cancelAnimationFrame(glowFrame);
+    glow?.style.removeProperty('opacity');
+    glow = null;
+    if (!music?.playing || music.current !== 'Home' || document.hidden) return;
+    glow = document.querySelector('.mod-card.is-reversed:not(.is-back) .mod-card-front-glow');
+    if (!glow) return;
+    if (reducedMotion.matches) glow.style.opacity = 0.626;
+    else drawCardGlow();
+  }
+  reducedMotion.addEventListener('change', syncCardGlow);
+  document.addEventListener('visibilitychange', syncCardGlow);
 
   function createMusic() {
     const songs = new Map();
@@ -25,14 +43,9 @@
         super();
         const process = this.audioProcessCallback;
         this.audioProcessCallback = event => {
-          // The playhead still points at the start of this upcoming audio buffer.
-          if (cardPulse && this.playing && this.current === 'Home') {
-            const period = cardPulse.effect.getTiming().duration;
-            const beats = (this.playhead * this.song.beatsPerBar) % 4;
-            const audible = beats * period / 4 - (event.playbackTime - this.audioCtx.currentTime) * 1000;
-            const drift = audible - cardPulse.currentTime;
-            const offset = drift - Math.round(drift / period) * period;
-            if (Math.abs(offset) > 30) cardPulse.currentTime = (audible + period) % period;
+          // Map the start of this buffer to the audio clock, not the synthesis cursor.
+          if (this.playing && this.current === 'Home') {
+            this.homeBeatZero = event.playbackTime - this.playhead * this.song.beatsPerBar * 60 / this.song.tempo;
           }
           process(event);
         };
@@ -83,6 +96,7 @@
       startSong() {
         this.resetEffects();
         this.current = this.target;
+        if (this.current === 'Home') this.homeBeatZero = undefined;
         updateMusicTheme(this.current);
         this.setSong(songs.get(this.current));
         this.snapToStart();
@@ -150,9 +164,7 @@
   }
   function updateMusicButton() {
     const on = !!music?.playing;
-    const homePlaying = on && music.current === 'Home';
-    document.documentElement.classList.toggle('home-playing', homePlaying);
-    if (!homePlaying) cardPulse = null;
+    syncCardGlow();
     musicVolume.setAttribute('aria-label', t('Music volume', '音乐音量'));
     updateMusicTheme(on ? music.current : selectedMusic);
     musicButton.setAttribute('aria-pressed', String(on));
@@ -170,6 +182,7 @@
       music.volume = percent / 100;
       if (!music.playing) {
         music.select(selectedMusic);
+        music.homeBeatZero = undefined;
         music.play();
       }
     }
@@ -178,7 +191,7 @@
   musicButton.onclick = () => setMusicVolume(music?.playing ? 0 : lastVolume);
   musicVolume.oninput = () => setMusicVolume(musicVolume.valueAsNumber);
 
-  musicPlayer = { sync: syncMusic, applyTrackMix() {
+  musicPlayer = { sync: syncMusic, syncCardGlow, applyTrackMix() {
     music?.applyTrackMix();
     updateMusicTheme(music?.playing ? music.current : selectedMusic);
   } };

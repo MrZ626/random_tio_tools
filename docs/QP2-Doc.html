@@ -656,6 +656,8 @@
     }
     .mod-card-back { opacity: 0; visibility: hidden; }
     .mod-card-front-glow {
+      /* Audio-driven opacity must jump on the beat, not ease between samples. */
+      transition: none;
       filter: url(#mod-throb);
       -webkit-mask-image: radial-gradient(ellipse 100% 100% at 50% 50%, #000 0%, transparent 100%);
       mask-image: radial-gradient(ellipse 100% 100% at 50% 50%, #000 0%, transparent 100%);
@@ -664,20 +666,6 @@
     .mod-card.is-back .mod-card-front,
     .mod-card.is-back .mod-card-front-glow { opacity: 0; visibility: hidden; }
     .mod-card.is-back .mod-card-back { opacity: 1; visibility: visible; }
-    :root.home-playing .mod-card.is-reversed:not(.is-back) .mod-card-front-glow {
-      /* Home: 107 BPM, 4/4. Beats 1 and 4 fall at 0% and 75%. */
-      animation: mod-throb calc(240s / 107) linear infinite;
-    }
-    @keyframes mod-throb {
-      0% { opacity: .626; }
-      62.6% { opacity: 0; }
-      74.999% { opacity: 0; }
-      75% { opacity: .626; }
-      100% { opacity: .376; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      :root.home-playing .mod-card.is-reversed:not(.is-back) .mod-card-front-glow { animation: none; opacity: .626; }
-    }
     @media (max-width: 900px) {
       .mod-info > .mod-detail { max-width: 800px; }
       .mod-detail {
@@ -919,6 +907,7 @@
       const toggle = card.querySelector('.mod-card-toggle');
       toggle.onclick = () => {
         const back = card.classList.toggle('is-back');
+        if (reversed) musicPlayer?.syncCardGlow();
         toggle.setAttribute('aria-pressed', String(back));
         toggle.setAttribute('aria-label', t(back ? 'Flip card to front' : 'Flip card to back', back ? '翻回正面' : '翻到背面'));
       };
