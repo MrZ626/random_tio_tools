@@ -1568,7 +1568,7 @@
     function setExpertMode(enabled) {
       booster.expert = enabled;
       updateHyperspeed();
-      musicPlayer?.applyExpert();
+      musicPlayer?.applyTrackMix();
     }
     const floorAt = height => floors.findLastIndex(row => height >= row[0]);
 
@@ -1681,6 +1681,7 @@
         panel.querySelector('.tower-title').innerHTML = `<b>${t(`Floor ${f}`, `第 ${f} 层`)}</b> ${t(en, zh)}`;
         for (const button of buttons) button.setAttribute('aria-pressed', Number(button.value) === start);
         currentFloor = index;
+        musicPlayer?.applyTrackMix();
         updateFloorData(f);
       }
 

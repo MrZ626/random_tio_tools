@@ -1,7 +1,7 @@
 'use strict';
 
 // Deferred until the guide, synthesizer and projects are available.
-(function ({ t, floors, getMusicState, getExpert }) {
+(function ({ t, floors, getMusicState, getExpert, isTowerTop }) {
   // One-based BeepBox channel numbers.
   const expertTracks = { Home:[6], F0:[7], F1:[7], F2:[6], F3:[7], F4:[7], F5:[8],
     F6:[8], F7:[9], F8:[8], F9:[6], F10:[8], HYPER:[7,8] };
@@ -29,7 +29,7 @@
             this.setSong(songs.get(this.current));
             this.playhead = resume.playhead;
             this.introSamples = resume.introSamples;
-            this.applyExpert();
+            this.applyTrackMix();
             updateMusicTheme(this.current);
             return;
           }
@@ -37,9 +37,13 @@
         this.target = name;
         const switchHome = name !== this.current && (name === 'Home' || this.current === 'Home');
         if (switchHome || (!this.playing && name !== this.current)) this.startSong();
-        else this.applyExpert();
+        else this.applyTrackMix();
       }
-      applyExpert() {
+      applyTrackMix() {
+        if (this.current === 'Home') {
+          const mute = isTowerTop();
+          for (const channel of this.song.channels.slice(-4)) channel.muted = mute;
+        }
         const expert = this.current === 'Home' ? getExpert() : getMusicState()?.expert;
         for (const n of expertTracks[this.current]) this.song.channels[n - 1].muted = !expert;
       }
@@ -66,7 +70,7 @@
           // The first half-block is one second of silence.
           this.playhead = 0.5;
         }
-        this.applyExpert();
+        this.applyTrackMix();
       }
       // Each BeepBox block contains two musical bars. Switch at the next half-block boundary.
       synthesize(left, right, count, playing) {
@@ -137,7 +141,8 @@
   musicButton.onclick = () => setMusicVolume(music?.playing ? 0 : lastVolume);
   musicVolume.oninput = () => setMusicVolume(musicVolume.valueAsNumber);
 
-  musicPlayer = { sync: syncMusic, applyExpert: () => music?.applyExpert() };
+  musicPlayer = { sync: syncMusic, applyTrackMix: () => music?.applyTrackMix() };
   syncMusic(musicHome);
   musicControl.hidden = false;
-})({ t, floors, getMusicState: () => lab?.musicState(), getExpert: () => booster.expert });
+})({ t, floors, getMusicState: () => lab?.musicState(), getExpert: () => booster.expert,
+  isTowerTop: () => location.hash.split('/')[0] === '#tower' && floorAt(altitude) === 9 });
