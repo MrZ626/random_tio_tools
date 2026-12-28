@@ -42,14 +42,15 @@
       applyTrackMix() {
         if (this.current === 'Home') {
           const channels = this.song.channels;
-          // Home v2 inserts the Hyperspeed pair before the four percussion tracks.
+          const mute = isTowerTop();
           if (channels.length === 13) {
             const hyper = isBoosterHyper();
-            channels[2].muted = channels[4].muted = hyper;
-            channels[7].muted = channels[8].muted = !hyper;
+            for (const n of [2, 5]) channels[n - 1].muted = hyper;
+            for (const n of [8, 9]) channels[n - 1].muted = !hyper;
+            for (const n of [7, 11, 12, 13]) channels[n - 1].muted = mute;
+          } else {
+            for (const channel of channels.slice(-4)) channel.muted = mute;
           }
-          const mute = isTowerTop();
-          for (const channel of channels.slice(-4)) channel.muted = mute;
         }
         const expert = this.current === 'Home' ? getExpert() : getMusicState()?.expert;
         for (const n of expertTracks[this.current]) this.song.channels[n - 1].muted = !expert;
