@@ -129,8 +129,8 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       pieces: 0,
       dig: 0,
       blighted: false,
-      lastClear: '',
       lastResult: null,
+      allClearFrame: null,
       researchMode: false,
       rank: 1,
       xp: 0,
@@ -600,11 +600,12 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       }
     }
   }
-  function allSpin(s, { lines, kind, type }, steps) {
-    if (!mod(s, 'as') || !(lines || kind)) return;
+  function allSpin(s, result, steps) {
     const rev = has(s, 'ras');
-    const key = rev ? (kind ? 'spin' + lines : 'void') : lines + kind + (kind ? type : '');
-    if (s.lastClear === key) {
+    const keyOf = ({ lines, kind, type }) =>
+      rev ? (kind ? 'spin' + lines : 'void') : lines + kind + (kind ? type : '');
+    const key = keyOf(result);
+    if (s.lastResult && keyOf(s.lastResult) === key) {
       const count = rev ? 20 : 1;
       for (let i = 0; i < count; i++) {
         const r = C.row('G'),
@@ -615,13 +616,12 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         insert(s, r);
       }
       steps.push(['penalty', key, '+', count]);
-    } else if (lines) {
+    } else if (result.lines) {
       for (const r of s.board) {
         const x = r.findIndex((c) => typeof c === 'number');
         if (x >= 0 && --r[x] === 0) r[x] = '';
       }
     }
-    s.lastClear = key;
   }
   function setB2B(s, value) {
     s.b2b = value;
@@ -633,7 +633,6 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     let kind = fact.kind;
     if (has(s, 'rnh') && kind) kind = 'mini';
     if (has(s, 'rdh') && type !== 'T') kind = '';
-    if (n) s.lastResult = { lines: n, type, kind, pc };
     const ras = has(s, 'ras'),
       duo = mod(s, '2p'),
       mirror = duo && !s.allyDown;
@@ -727,7 +726,12 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       streak(s, 3, 'pc');
       if (!ras || kind) fight(3);
     }
-    allSpin(s, { ...fact, kind }, steps);
+    if (n || kind) {
+      if (pc) s.allClearFrame = s.frame;
+      const result = { lines: n, type, kind, b2b: old.b2b >= 0 && s.b2b > old.b2b };
+      if (mod(s, 'as')) allSpin(s, result, steps);
+      s.lastResult = result;
+    }
     if (s.sim.autoKO && totalSent > 0) {
       const charge = s.koCharge;
       s.koCharge += totalSent;

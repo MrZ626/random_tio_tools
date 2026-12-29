@@ -31,9 +31,9 @@ The default keys are arrows for movement, soft drop and clockwise rotation, Z fo
 - Placed pieces fade over 20 frames in IN and rIN. Every five seconds IN reveals the board and fades it over one second. The brighter of the two effects wins. In rIN only the top three garbage rows remain visible. Board editing reveals hidden cells.
 - Digging in rDH lights the playfield border while BLIGHTED is active. The glow stays steady when paused or when reduced motion is requested.
 - Hold the B2B shortcut to increase B2B and build Surge without stepping. Use Single to release Surge on the next rule frame. This shortcut is disabled in rDH.
-- Below Hold, only the latest clear and positive combo, B2B and Surge values appear. Three overlapping squares form the twelve-point Surge icon. It rotates with simulation time, stays still on pause and respects reduced motion. rAS uses its own color and opacity curve.
+- Below Hold, only the latest clear or spin and positive combo, B2B and Surge values appear. Three overlapping squares form the twelve-point Surge icon. It rotates with simulation time, stays still on pause and respects reduced motion. rAS uses its own color and opacity curve.
 - The booster shows XP to two decimals and altitude to one. The inspector keeps extra precision. Pausing keeps the current music. Top out or reset returns to F0. Expert and every reversed mod enable the extra track.
-- While painting with the playfield focused, use the arrow keys to move, Space to paint, Delete to erase and Escape to finish. The latest clear is independent of the All-Spin penalty history and persists through non-clearing placements.
+- While painting with the playfield focused, use the arrow keys to move, Space to paint, Delete to erase and Escape to finish. The display and All-Spin penalty check share the latest clear or spin, including zero-line spins. Ordinary non-clearing placements leave it unchanged.
 - The red meter separates incoming packets, labeling packets of three or more rows. The blue grace meter spans the board height, with 18 points filling it completely. The numeric readout retains the full cancel streak.
 
 ## Simulated opponent and KOs

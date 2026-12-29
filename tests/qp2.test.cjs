@@ -490,22 +490,39 @@ test('research mode can freeze a nearly complete lock, then resume it across a r
   assert.equal(a.s.pieces, 0);
 });
 
-test('last clear is shared by shortcuts and actual clears, independent of AS and log retention', () => {
+test('last clear or spin is shared by shortcuts and actual clears, independent of log retention', () => {
   const s = create({ current: 'I', limit: 1, researchMode: true });
   act(s, 'tsd');
   frame(s);
-  assert.deepEqual(s.lastResult, { type: 'T', kind: 'spin', lines: 2, pc: false });
+  assert.deepEqual(s.lastResult, { type: 'T', kind: 'spin', lines: 2, b2b: false });
   s.board[0] = C.row('G');
   s.board[0].fill('', 3, 7);
   key(s, 'hard');
   frame(s);
-  assert.deepEqual(s.lastResult, { type: 'I', kind: '', lines: 1, pc: true });
+  assert.deepEqual(s.lastResult, { type: 'I', kind: '', lines: 1, b2b: true });
   key(s, 'hard', false);
   key(s, 'hard');
   frame(s);
-  assert.equal(s.lastResult.pc, true);
+  assert.equal(s.allClearFrame, 2);
+  assert.equal(s.lastResult.b2b, true);
   assert.equal(s.combo, -1);
-  assert.equal(s.lastClear, '');
+  act(s, 'zero');
+  frame(s);
+  assert.deepEqual(s.lastResult, { type: 'T', kind: 'spin', lines: 0, b2b: false });
+  hardDrop(s);
+  assert.equal(s.lastResult.lines, 0);
+});
+
+test('zero-line spins share the HUD result with AS and rAS repeat checks', () => {
+  for (const mod of ['as', 'ras']) {
+    const s = create({ mods: [mod] });
+    act(s, 'zero');
+    frame(s);
+    assert.equal(s.lastResult.lines, 0);
+    act(s, 'zero');
+    frame(s);
+    assert.equal(s.board.filter(row => row.some(c => typeof c === 'number')).length, mod === 'as' ? 1 : 20);
+  }
 });
 
 test('mods lock on play, stepping and load, remain locked when paused, unlock at reset', () => {

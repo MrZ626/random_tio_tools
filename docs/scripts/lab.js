@@ -274,7 +274,7 @@ globalThis.createQP2Lab = ({
               <rect x="256" y="228" width="12" height="44" rx="3"/>
             </g>
           </svg>
-          <div class="lab-row lab-floor"><div><strong id="lab-floor"></strong><div id="lab-status" role="status"></div></div>
+          <div class="lab-row lab-floor"><div id="lab-status" role="status"></div>
             <span id="lab-blighted" role="status" hidden>BLIGHTED</span>${out('special')}
           </div>
           <div class="lab-field">
@@ -305,6 +305,11 @@ globalThis.createQP2Lab = ({
               <div id="lab-grace" role="meter" aria-label="${L('grace')}" aria-valuemin="0" aria-valuemax="18"></div>
               <div id="lab-board" tabindex="0" role="img" aria-describedby="lab-help">
                 <canvas id="lab-blocks" width="500" height="1150" aria-hidden="true"></canvas>
+                <svg id="lab-floor" viewBox="0 0 500 360" lang="en" aria-hidden="true">
+                  <text x="250" y="192" text-anchor="middle">FLOOR <tspan id="lab-floor-number" dy="36" font-size="150"></tspan></text>
+                  <text id="lab-floor-name" x="250" y="327" text-anchor="middle"></text>
+                </svg>
+                <div id="lab-all-clear" lang="en" aria-hidden="true">ALL<br>CLEAR</div>
                 <canvas id="lab-windup" width="256" height="256" aria-hidden="true" hidden></canvas>
                 <span id="lab-holes" aria-hidden="true" hidden><i></i><i></i></span>
               </div>
@@ -459,15 +464,28 @@ globalThis.createQP2Lab = ({
   }
   function lastResult(result) {
     if (!result) return '';
-    const { pc, lines, type, kind } = result;
-    const clear = L(['', 'single', 'double', 'triple', 'quad'][lines]) || t(lines + ' lines', '消' + lines);
-    if (pc) return L('pc') + ' · ' + lines;
-    if (!kind) return clear;
-    if (type === 'T' && lines === 2 && kind === 'spin') return 'TSD';
-    return type + ' ' + L(kind) + ' ' + lines;
+    const { lines, type, kind, b2b } = result;
+    const prefix = b2b && (kind || lines >= 4) ? 'B2B ' : '';
+    if (!kind) return prefix + (['', 'Single', 'Double', 'Triple', 'Quad'][lines] || lines + ' lines');
+    const mini = kind === 'mini';
+    if (!lines) return prefix + type + (mini ? '-spin Mini' : '-spin');
+    if (lines <= 3 && (b2b || lines > 1)) {
+      return prefix + (mini ? 'M' : '') + type + 'S' + 'SDT'[lines - 1];
+    }
+    return prefix + type + (mini ? '-spin Mini ' : '-spin ') + lines;
+  }
+  function fadeBanner(node, visible, age) {
+    const alpha = visible && age < 120 ? Math.min(1, (120 - age) / 60) : 0;
+    if (node.style.opacity !== String(alpha)) node.style.opacity = alpha;
   }
   function drawHistory(s) {
-    hide(reading.lastResult.parentElement, !s.lastResult);
+    const result = s.lastResult;
+    hide(reading.lastResult.parentElement, !result);
+    const spinType = result?.kind ? result.type : '';
+    if (reading.lastResult.dataset.spin !== spinType) {
+      reading.lastResult.dataset.spin = spinType;
+      reading.lastResult.style.color = colors[spinType] || '';
+    }
     for (const k of ['combo', 'b2b', 'surge']) hide(reading[k].parentElement, s[k] <= 0);
     if (s.surge <= 0) return;
     const badge = reading.surge.parentElement;
@@ -915,8 +933,16 @@ globalThis.createQP2Lab = ({
     if (panel.dataset.floor !== String(f)) {
       panel.dataset.floor = f;
       panel.style.setProperty('--floor', floor[4]);
-      set(el('floor'), 'F' + f + '　' + t(floor[1], floor[2]));
+      set(el('floor-number'), f);
+      const name = el('floor-name');
+      set(name, floor[1].toUpperCase());
+      name.setAttribute('textLength', Math.min(464, floor[1].length * 26));
+      name.setAttribute('lengthAdjust', 'spacingAndGlyphs');
     }
+    // Hold for one second, then fade for one second on the simulation clock.
+    const showBanner = active && !s.dead && !painting;
+    fadeBanner(el('floor'), showBanner, s.frame - s.floorSince);
+    fadeBanner(el('all-clear'), showBanner && s.allClearFrame !== null, s.frame - s.allClearFrame);
     const art = $('.booster-art');
     if (art.dataset.level !== String(l)) {
       art.style.setProperty('--level-color', levelColor(l));
