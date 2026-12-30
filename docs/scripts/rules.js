@@ -629,17 +629,18 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
           x = Math.floor(C.random(s, 'hole') * 10);
         r[x] = floor(s) + 5;
         if (has(s, 'dh') && C.random(s, 'hole') < 0.5)
-          r[(x + 1 + Math.floor(C.random(s, 'hole') * 9)) % 10] = '';
+          r[(x + 1 + Math.floor(C.random(s, 'hole') * 9)) % 10] = r[x];
         insert(s, r, 'as');
       }
       steps.push(['penalty', key, '+', count]);
     } else if (result.lines) {
       for (const r of s.board) {
-        const x = r.findIndex(isPenalty);
-        if (x >= 0 && --r[x] === 0) {
-          r[x] = '';
-          s.asSolid--;
-        }
+        const counter = r.find(isPenalty);
+        if (counter === undefined) continue;
+        // Both DH holes display one countdown; unlock and count the row only once.
+        const remaining = counter - 1;
+        for (let x = 0; x < r.length; x++) if (isPenalty(r[x])) r[x] = remaining || '';
+        if (!remaining) s.asSolid--;
       }
     }
   }

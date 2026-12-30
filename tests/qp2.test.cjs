@@ -359,7 +359,7 @@ test('ALL CLEAR ignores black and sealed AS rows, but not unlocked garbage or le
     board[0] = C.row('#');
     board[1] = C.row('G');
     board[1][0] = mode === 'unlocked' ? '' : 5;
-    if (mode === 'double-hole') board[1][8] = '';
+    if (mode === 'double-hole') board[1][8] = 5;
     board[2] = C.row('G');
     board[2].fill('', 3, 7);
     if (mode === 'block' || mode === 'partial-black') board[3][0] = mode === 'block' ? 'T' : '#';
@@ -367,6 +367,23 @@ test('ALL CLEAR ignores black and sealed AS rows, but not unlocked garbage or le
     hardDrop(s);
     assert.equal(s.lastResult.lines, 1);
     assert.equal(s.allClearFrame === 1, ['sealed', 'double-hole'].includes(mode), mode);
+  }
+});
+test('DH + AS seals both holes with one countdown and unlocks them together', () => {
+  const s = create({ seed: 2, mods: ['as', 'dh'] });
+  act(s, 'single');
+  act(s, 'single');
+  frame(s);
+  const row = s.board[0];
+  const holes = row.flatMap((cell, x) => typeof cell === 'number' ? [x] : []);
+  assert.equal(holes.length, 2);
+  for (let left = 6; left >= 0; left--) {
+    assert.deepEqual(holes.map(x => row[x]), [left || '', left || '']);
+    assert.equal(row.filter(c => c === '').length, left ? 0 : 2);
+    assert.equal(s.asSolid, left ? 1 : 0);
+    if (!left) break;
+    act(s, left % 2 ? 'single' : 'double');
+    frame(s);
   }
 });
 test('IN and rIN keep complete solid rows visible until AS unlocks', () => {
