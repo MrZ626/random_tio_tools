@@ -53,8 +53,9 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
   function cellAlpha(s, x, y, depth) {
     if (!s.placedAt) return 1;
     const cell = s.board[y][x];
-    if (cell === 'G') return has(s, 'rin') && depth > 3 ? 0 : 1;
-    if (cell === '#' || typeof cell === 'number') return 1;
+    if (cell === '#' || isPenalty(cell)) return 1;
+    // The numbered cell keeps the entire AS row visible until it unlocks.
+    if (cell === 'G') return has(s, 'rin') && depth > 3 && !s.board[y].some(isPenalty) ? 0 : 1;
     const placed = s.placedAt[y][x];
     const fade = placed === '' ? 0 : 1 - (s.tick - placed) / 200;
     const pulse = has(s, 'in') ? 1 - (s.tick % 3000) / 600 : 0;
@@ -174,6 +175,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       floorSince: 0,
       pressure: 0,
       permanent: 0,
+      asSolid: 0,
       effects: [],
       allyDown: false,
       aloneSince: 0,
@@ -196,6 +198,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     if (has(s, 'rdh')) {
       for (let y = 0; y < 12; y++) s.board[y] = C.row().map((_, x) => ((x + y) % 2 ? '' : 'G'));
     }
+    recountSolids(s);
     if (has(s, 'rvl')) s.ahead = [chooseHole(s), chooseHole(s)];
     if (has(s, 'rin')) addRed(s, 3, 0);
     if (has(s, 'ras')) for (let i = 0; i < 10; i++) addRed(s, 1, 0);
@@ -373,13 +376,27 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     if (has(s, 'dh') && rnd() < 0.5) r[(s.hole + 1 + Math.floor(rnd() * 9)) % 10] = '';
     return r;
   }
-  function insert(s, r) {
+  // Board indices grow upwards. A numbered AS cell seals its row until it expires.
+  const isPenalty = c => typeof c === 'number';
+  const isBlackRow = row => row.every(c => c === '#');
+  function recountSolids(s) {
+    s.permanent = s.board.filter(isBlackRow).length;
+    s.asSolid = s.board.filter(row => row.some(isPenalty)).length;
+  }
+  function insert(s, r, layer = 'normal') {
+    // Edits and out-of-order unlocks can leave gaps: counts alone are not heights.
+    let y = 0;
+    if (layer !== 'black' && (s.permanent || s.asSolid)) {
+      y = s.board.findLastIndex(row => isBlackRow(row) || (layer === 'normal' && row.some(isPenalty))) + 1;
+    }
     if (!s.board.at(-1).some(Boolean)) {
       s.board.pop();
       s.placedAt?.pop();
     }
-    s.board.unshift(r);
-    s.placedAt?.unshift(C.row());
+    s.board.splice(y, 0, r);
+    s.placedAt?.splice(y, 0, C.row());
+    if (layer === 'black') s.permanent++;
+    if (layer === 'as') s.asSolid++;
     // The stack moved by exactly one row. Carry an obstructed piece with it.
     if (s.piece && C.blocked(s, s.piece)) s.piece.y++;
   }
@@ -613,13 +630,16 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         r[x] = floor(s) + 5;
         if (has(s, 'dh') && C.random(s, 'hole') < 0.5)
           r[(x + 1 + Math.floor(C.random(s, 'hole') * 9)) % 10] = '';
-        insert(s, r);
+        insert(s, r, 'as');
       }
       steps.push(['penalty', key, '+', count]);
     } else if (result.lines) {
       for (const r of s.board) {
-        const x = r.findIndex((c) => typeof c === 'number');
-        if (x >= 0 && --r[x] === 0) r[x] = '';
+        const x = r.findIndex(isPenalty);
+        if (x >= 0 && --r[x] === 0) {
+          r[x] = '';
+          s.asSolid--;
+        }
       }
     }
   }
@@ -861,8 +881,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
     if (item?.[0] === 'permanent') s.solidAt = rowOffsets.slice(0, item[1]).map((offset) => s.frame + offset);
     if (s.solidAt?.[0] === s.frame) {
       s.solidAt.shift();
-      insert(s, C.row('#'));
-      s.permanent++;
+      insert(s, C.row('#'), 'black');
       log(s, 'permanent', [['permanent', s.permanent - 1, '+ 1', s.permanent]]);
     }
     if (!item) return;
@@ -938,6 +957,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         const entries = Object.entries(e.values);
         const steps = entries.map(([k, v]) => [k, s[k], '→', v]);
         Object.assign(s, structuredClone(e.values));
+        if (e.values.board) recountSolids(s);
         if ('next' in e.values) {
           s.bagEnds = [];
           s.extraNext = [];
@@ -976,6 +996,7 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
       }
       case 'paint':
         s.board[e.y][e.x] = e.cell;
+        recountSolids(s);
         if (s.placedAt) s.placedAt[e.y][e.x] = e.cell ? s.tick : '';
         log(s, 'paint', [['board', e.x + 1, e.y + 1, e.cell || '·']], 'edit');
         break;
@@ -984,15 +1005,6 @@ globalThis.QP2Rules = (floors, hyperEntry) => {
         s.dir = 0;
         for (const key of new Set(s.edges.filter((v) => v.action === 'key').map((v) => v.key)))
           s.edges.push({ action: 'key', key, down: false });
-        break;
-      case 'continue':
-        s.board = C.board();
-        if (s.placedAt) s.placedAt = C.board();
-        s.delay = 0;
-        s.dead = false;
-        s.lastPlacementCleared = false;
-        if (!s.piece) C.spawn(s);
-        log(s, 'continue');
         break;
       default:
         s.edges.push({ ...e, sequence: s.cursor });

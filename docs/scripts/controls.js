@@ -197,7 +197,7 @@ globalThis.QPControls = (() => {
   }
   function spawnPiece(type, rows) {
     const x = Math.floor((10 - shapes[type].length) / 2);
-    const y = rows - Math.min(...rotations[type][0].map(([, dy]) => dy));
+    const y = rows + 1 - Math.min(...rotations[type][0].map(([, dy]) => dy));
     return { type, x, y, rot: 0, kick: -1 };
   }
   function takeNext(s) {
@@ -220,7 +220,9 @@ globalThis.QPControls = (() => {
     refill(s);
     s.piece = spawnPiece(type, s.rows);
     if (extra) s.piece.extra = true;
-    s.gravityLeft = s.lock = s.resets = 0;
+    // Start two thirds of the way through the first gravity interval.
+    s.gravityLeft = 2 / 3;
+    s.lock = s.resets = 0;
     // A real line clear protects this turn, including delayed entry and hold.
     // Only an obstructed, unprotected spawn can end a run.
     while (blocked(s, s.piece)) {
@@ -340,7 +342,10 @@ globalThis.QPControls = (() => {
       return false;
     });
     extendBoard(s, initialRows);
-    const pc = !!lines && s.board.every((r) => r.every((c) => !c || c === '#'));
+    // A live AS counter seals the whole row, even with a Double Hole gap.
+    const pc = lines > 0 && s.board.every(r =>
+      !r.some(Boolean) || r.every(c => c === '#') || r.some(c => typeof c === 'number')
+    );
     s.lastPlacementCleared = lines > 0;
     s.piece = null;
     s.held = false;
@@ -348,7 +353,9 @@ globalThis.QPControls = (() => {
   }
   function gravity(s, g, delay) {
     if (!s.piece) return false;
-    s.gravityLeft += g;
+    // 20G is instant even with the extra row of spawn clearance.
+    if (s.mods.includes('rgv')) drop(s);
+    else s.gravityLeft += g;
     while (s.gravityLeft >= 1) {
       s.gravityLeft--;
       if (!move(s, 0, -1)) {

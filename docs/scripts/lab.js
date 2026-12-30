@@ -45,7 +45,6 @@ globalThis.createQP2Lab = ({
     ready: '未开局|Ready',
     resume: '继续|Resume',
     dead: '已死亡|Top out',
-    continue: '清场继续|Clear field',
     tick: '子帧|Tick',
     step: '下一帧|Step',
     research: '研究模式|Research mode',
@@ -305,6 +304,9 @@ globalThis.createQP2Lab = ({
               <div id="lab-grace" role="meter" aria-label="${L('grace')}" aria-valuemin="0" aria-valuemax="18"></div>
               <div id="lab-board" tabindex="0" role="img" aria-describedby="lab-help">
                 <canvas id="lab-blocks" width="500" height="1150" aria-hidden="true"></canvas>
+                <svg class="lab-game-over" viewBox="0 0 650 130" aria-hidden="true">
+                  <text x="325" y="65" text-anchor="middle" dominant-baseline="central" textLength="650" lengthAdjust="spacingAndGlyphs">GAME OVER</text>
+                </svg>
                 <svg id="lab-floor" viewBox="0 0 500 360" lang="en" aria-hidden="true">
                   <text x="250" y="192" text-anchor="middle">FLOOR <tspan id="lab-floor-number" dy="36" font-size="150"></tspan></text>
                   <text id="lab-floor-name" x="250" y="327" text-anchor="middle"></text>
@@ -761,6 +763,8 @@ globalThis.createQP2Lab = ({
       q = s.rng;
     const fields = [
       [L('seed'), s.seed],
+      [L('permanent'), s.permanent],
+      [t('AS penalty rows', 'AS 惩罚行'), s.asSolid],
       [t('Gravity', '重力'), p.g.toFixed(2) + ' G'],
       ...(!session.running && !batching ? [[L('lock'), !s.piece ? '—' : s.researchMode ? '∞' : Math.max(0, p.lock - s.lock) + 'f']] : []),
       [L('rank'), fmt(s.rank, 6)],
@@ -855,7 +859,7 @@ globalThis.createQP2Lab = ({
       setReversedTheme(s.mods.some(m => m.startsWith('r')));
       set(el('status'), L(state));
       panel.dataset.state = state;
-      const play = s.dead ? 'continue' : running || batching ? 'pause' : active ? 'resume' : 'play';
+      const play = s.dead ? 'restart' : running || batching ? 'pause' : active ? 'resume' : 'play';
       set(control('play'), (running || batching ? 'Ⅱ ' : '▶ ') + L(play));
       for (const k of ['tick', 'step', 'second', 'advance']) control(k).disabled = running || batching || s.dead;
       for (const b of panel.querySelectorAll('.lab-quick button')) b.disabled = blocked;
@@ -1071,7 +1075,7 @@ globalThis.createQP2Lab = ({
       `
       <p>${modList(s)} · ${t('Altitude and buffered altitude can be negative. Zero XP is allowed. Rank and XP also accept NaN and ±Infinity.', '高度和待释放高度可填负数。允许空经验，等级与经验也可填 NaN、±Infinity。')}</p>
       <div class="lab-form">
-      ${fresh ? `<label>${L('seed')}${number('seed', s.seed, 0, 4294967295)}</label>` : ''}
+      ${fresh ? `<label>${t('Seed (−1: random)', '种子（−1 随机）')}${number('seed', s.seedInput, -1, 4294967295)}</label>` : ''}
       ${fields.map((k) => `<label>${k === 'fatigue' ? t('Promotion fatigue', '升级疲劳') : L(k)}${text(k, values[k])}</label>`).join('')}
       <label>${L('current')}${text('current', fresh ? '' : s.piece?.type || '')}</label>
       <label>${L('hold')}${text('hold', fresh ? '' : s.hold)}</label>
@@ -1138,7 +1142,7 @@ globalThis.createQP2Lab = ({
     );
     control('negative').onclick = () => {
       if (!confirmChange()) return;
-      session.reset({ rank: 6000, mods: ['ex'], seed: s.seed });
+      session.reset({ rank: 6000, mods: ['ex'], seed: s.seedInput });
       dialog.close();
       refresh();
     };
@@ -1224,10 +1228,8 @@ globalThis.createQP2Lab = ({
     if (session.running) raf = requestAnimationFrame(frame);
   }
   function play() {
-    if (session.s.dead) {
-      session.command({ action: 'continue' });
-      pause();
-    } else if (session.running || batching) pause();
+    if (session.s.dead) return resetRun(true);
+    if (session.running || batching) pause();
     else {
       paintMode(false);
       session.play();
@@ -1251,7 +1253,7 @@ globalThis.createQP2Lab = ({
   function resetRun(startImmediately) {
     cancelAnimationFrame(raf);
     batching = false;
-    const { mods, seed, researchMode } = session.s;
+    const { mods, seedInput: seed, researchMode } = session.s;
     session.reset({ mods, seed, ...(startImmediately ? { researchMode } : {}) });
     refresh();
     if (startImmediately) play();

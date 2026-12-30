@@ -166,8 +166,6 @@ test('invisibility timestamps follow clears, garbage rise and edits without affe
   near(R.cellAlpha(s, 0, 0, 4), 0);
   act(s, 'paint', { x: 2, y: 1, cell: '' });
   assert.equal(s.placedAt[1][2], '');
-  act(s, 'continue');
-  assert.deepEqual(s.placedAt, C.board());
 });
 test('B2B shortcut charges without stepping or granting XP, Single releases Surge and replays', () => {
   const a = new Session(R);
@@ -191,19 +189,19 @@ test('B2B shortcut charges without stepping or granting XP, Single releases Surg
   assert.equal(rdh.b2b, -1);
 });
 
-test('every spawn rests its lowest occupied edge on the roof, including hold and the short board', () => {
+test('every spawn leaves one empty row above the roof, including hold and the short board', () => {
   for (const mods of [[], ['rvl']]) {
     for (const type of 'IJLOSTZ5') {
       const s = create({ current: type, hold: type, mods, researchMode: true });
       const check = () => {
         assert.equal(s.piece.type, type);
-        assert.equal(Math.min(...C.cells(s.piece).map(([, y]) => y)), s.rows, type);
+        assert.equal(Math.min(...C.cells(s.piece).map(([, y]) => y)), s.rows + 1, type);
         assert.equal(s.dead, false);
       };
       check();
       key(s, 'soft');
       stepTick(s);
-      assert.equal(Math.min(...C.cells(s.piece).map(([, y]) => y)), s.rows - 1);
+      assert.equal(Math.min(...C.cells(s.piece).map(([, y]) => y)), s.rows);
       key(s, 'hold');
       stepTick(s);
       check();
@@ -212,6 +210,21 @@ test('every spawn rests its lowest occupied edge on the roof, including hold and
       frame(s);
       check();
     }
+  }
+});
+test('only the first gravity interval after each spawn is shortened to one third', () => {
+  const s = create({ current: 'O', hold: 'T', mods: ['rdh'] }); // constant 0.02 G
+  for (const swap of [false, true]) {
+    if (swap) key(s, 'hold');
+    const bottom = () => Math.min(...C.cells(s.piece).map(([, y]) => y));
+    advance(s, 160);
+    assert.equal(bottom(), s.rows + 1);
+    frame(s);
+    assert.equal(bottom(), s.rows);
+    advance(s, 490);
+    assert.equal(bottom(), s.rows);
+    frame(s);
+    assert.equal(bottom(), s.rows - 1);
   }
 });
 test('only overlap with occupied spawn cells ends a run, including on the first piece', () => {
@@ -225,9 +238,11 @@ test('only overlap with occupied spawn cells ends a run, including on the first 
   assert.ok(s.dead && s.board[21][4] === 'O');
   const blocked = C.board();
   blocked[20][4] = 'G';
+  assert.equal(create({ board: blocked, current: 'O' }).dead, false);
+  blocked[21][4] = 'G';
   assert.ok(create({ board: blocked, current: 'O' }).dead);
-  blocked[20][4] = '';
-  blocked[21][3] = 'G';
+  blocked[21][4] = '';
+  blocked[22][3] = 'G';
   assert.equal(create({ board: blocked, current: 'T' }).dead, false);
 });
 test('locking entirely above either roof away from the next piece is safe', () => {
@@ -267,14 +282,14 @@ function hardDrop(s) {
 test('successive clears rescue the player, but a non-clear ends protection even after a shortcut', () => {
   const s = create({ current: 'I', next: [...'IIOI'], researchMode: true });
   ceilingClear(s);
-  s.board[21][3] = 'G';
-  s.board[22] = s.board[19].slice();
+  s.board[22][3] = 'G';
   s.board[23] = s.board[19].slice();
+  s.board[24] = s.board[19].slice();
   for (const combo of [0, 1]) {
     hardDrop(s);
     assert.equal(s.combo, combo);
     assert.equal(s.dead, false);
-    assert.equal(C.cells(s.piece)[0][1], 21);
+    assert.equal(C.cells(s.piece)[0][1], 22);
     assert.ok(!C.blocked(s, s.piece) && C.blocked(s, s.piece, 0, -1));
   }
   hardDrop(s);
@@ -327,6 +342,7 @@ test('incoming and permanent rows can lift the active piece and preserve the hig
   s.board[19][4] = 'G';
   act(s, 'paint', { x: 0, y: 39, cell: 'L' });
   s.rising.push({ row: C.row('G') });
+  for (let y = 0; y < 19; y++) s.board[y] = C.row('#');
   s.permanent = 19;
   s.solidAt = [1];
   frame(s);
@@ -337,12 +353,90 @@ test('incoming and permanent rows can lift the active piece and preserve the hig
   assert.equal(s.placedAt[41][0], 0);
   assert.ok(!C.blocked(s, s.piece));
 });
+test('ALL CLEAR ignores black and sealed AS rows, but not unlocked garbage or leftover blocks', () => {
+  for (const mode of ['sealed', 'double-hole', 'unlocked', 'block', 'partial-black']) {
+    const board = C.board();
+    board[0] = C.row('#');
+    board[1] = C.row('G');
+    board[1][0] = mode === 'unlocked' ? '' : 5;
+    if (mode === 'double-hole') board[1][8] = '';
+    board[2] = C.row('G');
+    board[2].fill('', 3, 7);
+    if (mode === 'block' || mode === 'partial-black') board[3][0] = mode === 'block' ? 'T' : '#';
+    const s = create({ board, current: 'I', mods: ['as'] });
+    hardDrop(s);
+    assert.equal(s.lastResult.lines, 1);
+    assert.equal(s.allClearFrame === 1, ['sealed', 'double-hole'].includes(mode), mode);
+  }
+});
+test('IN and rIN keep complete solid rows visible until AS unlocks', () => {
+  for (const mode of ['in', 'rin']) {
+    const s = create({ mods: ['as', mode], researchMode: true });
+    s.solidAt = [1];
+    act(s, 'single');
+    act(s, 'single');
+    advance(s, 700);
+    for (const y of [0, 1]) {
+      for (let x = 0; x < 10; x++) assert.equal(R.cellAlpha(s, x, y, 5), 1);
+    }
+    for (let i = 0; i < 6; i++) act(s, i % 2 ? 'single' : 'double');
+    frame(s);
+    assert.equal(s.asSolid, 0);
+    assert.equal(R.cellAlpha(s, s.board[1].indexOf('G'), 1, 5), mode === 'rin' ? 0 : 1);
+  }
+});
+test('black rows stay below AS penalties and ordinary garbage, including after unlock', () => {
+  const s = create({ mods: ['as', 'in'], researchMode: true });
+  const incoming = () => {
+    const row = C.row('G');
+    row[2] = '';
+    s.rising.push({ row });
+    s.riseAt = 0;
+    frame(s);
+    return row;
+  };
+  s.solidAt = [1, 4];
+  const first = incoming();
+  act(s, 'single');
+  act(s, 'single');
+  frame(s);
+  const penalty = s.board[1];
+  assert.ok(penalty.some(c => typeof c === 'number'));
+  const second = incoming();
+  frame(s);
+  assert.deepEqual([s.permanent, s.asSolid], [2, 1]);
+  assert.deepEqual(s.board.slice(0, 5), [C.row('#'), C.row('#'), penalty, second, first]);
+  assert.equal(s.placedAt.length, s.board.length);
+  for (let i = 0; i < 6; i++) {
+    act(s, i % 2 ? 'single' : 'double');
+    frame(s);
+  }
+  assert.equal(s.asSolid, 0);
+  assert.ok(penalty.includes(''));
+  const third = incoming();
+  assert.equal(s.board[2], third);
+  assert.equal(s.board[3], penalty);
+});
+test('painted solid rows with gaps still protect incoming garbage and its timestamps', () => {
+  const s = create({ mods: ['in'], researchMode: true });
+  frame(s);
+  for (let x = 0; x < 10; x++) act(s, 'paint', { x, y: 2, cell: '#' });
+  act(s, 'paint', { x: 4, y: 3, cell: 'T' });
+  assert.equal(s.permanent, 1);
+  s.rising.push({ row: C.row('G') });
+  frame(s);
+  assert.equal(s.board[2][4], '#');
+  assert.equal(s.board[3][4], 'G');
+  assert.equal(s.placedAt[4][4], 10);
+  act(s, 'paint', { x: 4, y: 2, cell: '' });
+  assert.equal(s.permanent, 0);
+});
 test('rotation markers use matrix centers, including O and I grid intersections and I5', () => {
   for (const [type, x, y] of [
-    ['T', 4.5, 20.5],
-    ['I', 5, 20],
-    ['O', 5, 21],
-    ['5', 4.5, 20.5],
+    ['T', 4.5, 21.5],
+    ['I', 5, 21],
+    ['O', 5, 22],
+    ['5', 4.5, 21.5],
   ]) {
     const s = create({ current: type, researchMode: true });
     assert.deepEqual(C.pivot(s.piece), [x, y]);
@@ -812,7 +906,7 @@ test('after soft drop release, research mode still applies 20G between lateral s
   key(s, 'soft');
   key(s, 'right');
   stepTick(s);
-  assert.deepEqual([s.piece.x, s.piece.y], [8, s.rows - 1]);
+  assert.deepEqual([s.piece.x, s.piece.y], [8, s.rows]);
 });
 test('shortcut and board quad settle identically, shortcut leaves the board and bag alone', () => {
   const a = create({ current: 'I' }),
@@ -1166,7 +1260,7 @@ test('surge builds and breaks. Timed fatigue inserts permanent lines only once',
   assert.equal(s.permanent, 2);
   assert.deepEqual(s.board[0], C.row('#'));
 });
-test('rAS penalty alone is safe. A blocked spawn stops fast forward and clearing keeps resources and time', () => {
+test('rAS penalty alone is safe. A blocked spawn stops fast forward and cannot be resumed', () => {
   const a = new Session(R);
   a.reset({ mods: ['ras'], current: 'O', next: ['O'], researchMode: true });
   a.play();
@@ -1179,12 +1273,24 @@ test('rAS penalty alone is safe. A blocked spawn stops fast forward and clearing
   a.advance(600);
   assert.equal(a.running, false);
   assert.equal(a.s.tick, 11);
-  const before = structuredClone(a.s);
-  a.command({ action: 'continue' });
-  assert.equal(a.s.dead, false);
-  for (const k of ['tick', 'height', 'xp', 'rank', 'dig', 'garbage', 'rng', 'attack'])
-    assert.deepEqual(a.s[k], before[k]);
-  assert.ok(a.s.board.every((r) => r.every((c) => !c)));
+  a.play();
+  assert.ok(a.s.dead && !a.running);
+  assert.equal(a.s.tick, 11);
+});
+test('random seed is resolved once and retained through mod selection and snapshots', () => {
+  const a = new Session(R);
+  const { seed } = a.s;
+  assert.equal(a.s.seedInput, -1);
+  assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 4294967295);
+  a.changeMods(['ex']);
+  assert.equal(a.s.seed, seed);
+  assert.equal(a.s.seedInput, -1);
+  a.save('random');
+  a.reset({ seed: 0 });
+  assert.equal(a.s.seed, 0);
+  a.load('random');
+  assert.equal(a.s.seed, seed);
+  assert.equal(a.s.seedInput, -1);
 });
 test('tick 9 snapshot isolates RNG, held keys, pending action, nonfinite values and preferences', () => {
   const a = new Session(R);

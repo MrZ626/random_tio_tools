@@ -75,12 +75,17 @@ globalThis.QP2Session = (() => {
     }
     reset(options = {}) {
       this.pause();
+      // Resolve randomness once per run, before the deterministic engine starts.
+      const seedInput = options.seed ?? -1;
+      const seed = seedInput === -1 ? crypto.getRandomValues(new Uint32Array(1))[0] : seedInput;
       this.s = this.engine.create({
         sim: this.s?.sim,
         ...options,
+        seed,
         config: handling(this.preferences),
         limit: this.preferences.limit,
       });
+      this.s.seedInput = seedInput;
       this.active = false;
       this.dirty = false;
       this.events = [];
@@ -92,8 +97,9 @@ globalThis.QP2Session = (() => {
     }
     changeMods(mods) {
       if (!this.canChangeMods) return;
-      const { seed, researchMode } = this.s;
+      const { seed, seedInput, researchMode } = this.s;
       this.reset({ mods, seed, researchMode });
+      this.s.seedInput = seedInput;
     }
     settings(options) {
       this.preferences = validate(options);
