@@ -12,7 +12,7 @@ This repository contains tools for fetching and comparing TETR.IO client scripts
 ## Reading and Comparison Workflow
 
 - Client scripts are large. **Do not read or print entire files**, and do not dump a complete diff.
-- [CLIENT_MAP.md](CLIENT_MAP.md) records functional sections, relative ordering, and search anchors without binding them to a particular snapshot or line number. Search for method names/configuration keys first, then read a few dozen surrounding lines. Truncate unusually long lines when displaying them.
+- [CLIENT_MAP.md](code_parse/CLIENT_MAP.md) records functional sections, relative ordering, and search anchors without binding them to a particular snapshot or line number. Search for method names/configuration keys first, then read a few dozen surrounding lines. Truncate unusually long lines when displaying them.
 - `client_slice.py` searches for anchors afresh and prints only a small excerpt. Missing or ambiguous anchors produce an explicit error; it does not guess line numbers. The index is in `client_sections.json` and can be updated as the code structure changes.
 - Compare normalized files in sections to reduce noise, then consult the corresponding raw files. Put temporary results in `/tmp`; do not overwrite snapshots.
 - Do not assume large obfuscated or heavily changed regions are irrelevant noise. Important gameplay logic, mode initialization, and visual effects may be adjacent.
